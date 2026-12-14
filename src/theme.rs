@@ -130,13 +130,11 @@ impl Tonal {
 /// The colours in use now, for what is drawn in code (history graphs).
 #[derive(Clone, Copy, Debug)]
 pub struct Palette {
-    pub dark: bool,
     /// The accent as a fill (CtrlColors.Accent): switches, PIN cells, graph fills.
     pub accent: Rgb,
     /// The accent as text and lines (Tonal primary).
     pub primary: Rgb,
     pub tertiary: Rgb,
-    pub text: Rgb,
     pub muted: Rgb,
     /// Grid lines and empty tracks.
     pub track: Rgb,
@@ -168,7 +166,7 @@ fn seed() -> (Rgb, bool) {
 pub fn palette() -> Palette {
     CURRENT.with(|c| c.get()).unwrap_or_else(|| {
         let t = Tonal::from_seed(SEED, true);
-        Palette { dark: true, accent: SEED, primary: t.primary, tertiary: t.tertiary, text: t.text, muted: t.muted, track: t.highest, error: rgb(0xFB7185) }
+        Palette { accent: SEED, primary: t.primary, tertiary: t.tertiary, muted: t.muted, track: t.highest, error: rgb(0xFB7185) }
     })
 }
 
@@ -278,7 +276,7 @@ fn css(dark: bool, black: bool) -> (String, Palette) {
         chip = accent.rgba(if dark { 0.12 } else { 0.18 }),
         error_container = error.rgba(0.16),
     );
-    (css, Palette { dark, accent, primary: t.primary, tertiary: t.tertiary, text: t.text, muted: t.muted, track: t.highest, error })
+    (css, Palette { accent, primary: t.primary, tertiary: t.tertiary, muted: t.muted, track: t.highest, error })
 }
 
 fn load_palette() {
@@ -337,11 +335,6 @@ pub fn set_options(wallpaper: bool, reduce_transparency: bool) {
     load_palette();
 }
 
-impl Rgb {
-    pub fn gdk(self) -> gtk::gdk::RGBA {
-        gtk::gdk::RGBA::new(self.0, self.1, self.2, 1.0)
-    }
-}
 
 #[cfg(test)]
 mod tests {

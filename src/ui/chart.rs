@@ -19,6 +19,13 @@ pub fn graph(points: Vec<Point>, start: f64, end: f64, numeric: bool, unit: Stri
     let area = gtk::DrawingArea::new();
     area.set_content_height(if numeric { 170 } else { 64 });
     area.add_css_class(if numeric { "chart" } else { "small-chart" });
+    // Redrawn in the new colours when the theme changes.
+    let weak = area.downgrade();
+    theme::on_change(move || {
+        if let Some(a) = weak.upgrade() {
+            a.queue_draw();
+        }
+    });
     let data = Rc::new(RefCell::new(points));
     let d = data.clone();
     area.set_draw_func(move |_, cr, w, h| {

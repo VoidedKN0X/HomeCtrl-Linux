@@ -508,7 +508,8 @@ impl Session {
         Ok((code, bytes_at_most(r, 1024 * 1024).await?))
     }
 
-    /// Sets the tokens of a sign-in in progress.
+    /// Sets the tokens of a session that isn't saved (tests).
+    #[cfg(test)]
     pub fn set_tokens(&self, t: Tokens) {
         if let Ok(mut s) = self.state.lock() {
             s.tokens = Some(t);

@@ -109,7 +109,6 @@ pub struct Group {
     pub root: gtk::Box,
     pub list: gtk::ListBox,
     footer: gtk::Label,
-    title: gtk::Label,
 }
 
 impl Group {
@@ -124,7 +123,7 @@ impl Group {
         root.append(&list);
         root.append(&footer);
         root.set_margin_top(if title.is_some() { 0 } else { 14 });
-        Self { root, list, footer, title: title_l }
+        Self { root, list, footer }
     }
     pub fn with_footer(self, text: &str) -> Self {
         self.set_footer(Some(text));
@@ -133,9 +132,6 @@ impl Group {
     pub fn set_footer(&self, text: Option<&str>) {
         self.footer.set_label(text.unwrap_or(""));
         self.footer.set_visible(text.is_some_and(|t| !t.is_empty()));
-    }
-    pub fn set_title(&self, text: &str) {
-        self.title.set_label(&text.to_uppercase());
     }
     pub fn add(&self, w: &impl IsA<gtk::Widget>) {
         self.list.append(w);
@@ -147,9 +143,6 @@ impl Group {
     }
     pub fn set_visible(&self, v: bool) {
         self.root.set_visible(v);
-    }
-    pub fn is_empty(&self) -> bool {
-        self.list.first_child().is_none()
     }
 }
 
@@ -328,11 +321,6 @@ pub fn confirm(win: &Window, title: &str, body: Option<&str>, confirm_label: &st
     d.present(Some(win.widget()));
 }
 
-pub fn message(win: &Window, title: &str, body: &str) {
-    let d = adw::AlertDialog::new(Some(title), Some(body));
-    d.add_response("ok", t("OK"));
-    d.present(Some(win.widget()));
-}
 
 /// Asks for a line of text.
 pub fn ask_text(win: &Window, title: &str, body: Option<&str>, initial: &str, ok: &str, on: impl Fn(String) + 'static) {

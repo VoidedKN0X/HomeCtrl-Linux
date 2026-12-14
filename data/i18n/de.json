@@ -480,7 +480,5 @@
 "{id} isn't in Home Assistant (any more).": "{id} ist (nicht mehr) in Home Assistant.",
 "{n} h ago": "vor {n} Std.",
 "{n} min ago": "vor {n} Min.",
-"{n} open or unlocked": "{n} offen oder entriegelt",
-"{n} second": "{n} Sekunde",
-"{n} seconds": "{n} Sekunden"
+"{n} open or unlocked": "{n} offen oder entriegelt"
 }

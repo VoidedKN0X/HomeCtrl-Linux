@@ -204,10 +204,6 @@ impl Writer {
         self.send_frame(0x1, msg.as_bytes()).await
     }
 
-    pub async fn ping(&mut self) -> std::io::Result<()> {
-        self.pongs().await?;
-        self.send_frame(0x9, b"").await
-    }
 
     pub async fn close(&mut self) {
         let _ = self.send_frame(0x8, &1000u16.to_be_bytes()).await;

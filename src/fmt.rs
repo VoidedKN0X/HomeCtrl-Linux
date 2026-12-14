@@ -3,7 +3,7 @@
 
 use gtk::glib;
 
-use crate::i18n::{f, p, t};
+use crate::i18n::{f, t};
 
 fn local(ts: f64) -> Option<glib::DateTime> {
     glib::DateTime::from_unix_local(ts as i64).ok()
@@ -71,14 +71,3 @@ pub fn relative(ts: f64) -> String {
     format!("{} {}", day(ts), clock(ts))
 }
 
-/// "2 h 05 min", "45 s".
-pub fn duration(secs: f64) -> String {
-    let s = secs.max(0.0) as i64;
-    if s < 60 {
-        return p("{n} second", "{n} seconds", s, &[]);
-    }
-    if s < 3600 {
-        return format!("{} min", s / 60);
-    }
-    format!("{} h {:02} min", s / 3600, s % 3600 / 60)
-}

@@ -13,7 +13,6 @@ const PREFERRED_PORT: u16 = 47803;
 pub struct Flow {
     listener: tokio::net::TcpListener,
     pub client_id: String,
-    pub redirect_uri: String,
     state: String,
 }
 
@@ -31,7 +30,7 @@ pub async fn start(base: &url::Url) -> std::io::Result<(Flow, String)> {
     let state = hex::encode(st);
     let mut u = base.join("auth/authorize").expect("url");
     u.query_pairs_mut().append_pair("response_type", "code").append_pair("client_id", &client_id).append_pair("redirect_uri", &redirect_uri).append_pair("state", &state);
-    Ok((Flow { listener, client_id, redirect_uri, state }, u.to_string()))
+    Ok((Flow { listener, client_id, state }, u.to_string()))
 }
 
 fn page(title: &str, body: &str) -> String {

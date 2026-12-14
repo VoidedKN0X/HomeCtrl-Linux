@@ -189,6 +189,7 @@ impl Pad {
             }
             let b = gtk::Button::builder().label(*k).css_classes(["pin-key"]).build();
             if *k == "⌫" {
+                b.set_icon_name("edit-clear-symbolic");
                 b.set_tooltip_text(Some(t("Delete")));
                 b.add_css_class("flat");
             }

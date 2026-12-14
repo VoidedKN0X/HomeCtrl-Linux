@@ -162,12 +162,4 @@ impl Window {
         self.use_active();
     }
 
-    /// Pops `page` if it's on the stack.
-    pub fn close_page(&self, page: &adw::NavigationPage) {
-        if self.0.nav.visible_page().as_ref() == Some(page) {
-            self.0.nav.pop();
-        } else if let Some(prev) = self.0.nav.previous_page(page) {
-            self.0.nav.pop_to_page(&prev);
-        }
-    }
 }
