@@ -36,7 +36,7 @@ pub async fn start(base: &url::Url) -> std::io::Result<(Flow, String)> {
 fn page(title: &str, body: &str) -> String {
     let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
     let html = format!(
-        "<!doctype html><html><head><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>HomeCtrl</title><style>body{{font-family:sans-serif;background:#0F110C;color:#EBEDE8;display:flex;min-height:90vh;align-items:center;justify-content:center;text-align:center;padding:24px}}h1{{font-size:28px}}p{{color:#B9BFB0}}b{{color:#A3E635}}</style></head><body><div><p><b>HomeCtrl</b></p><h1>{}</h1><p>{}</p></div></body></html>",
+        "<!doctype html><html><head><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>HomeCtrl</title><style>body{{font-family:sans-serif;background:#0C1011;color:#EBEDE8;display:flex;min-height:90vh;align-items:center;justify-content:center;text-align:center;padding:24px}}h1{{font-size:28px}}p{{color:#B9BFB0}}b{{color:#22D3EE}}</style></head><body><div><p><b>HomeCtrl</b></p><h1>{}</h1><p>{}</p></div></body></html>",
         esc(title),
         esc(body)
     );

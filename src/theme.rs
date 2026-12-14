@@ -13,7 +13,7 @@ use std::cell::{Cell, RefCell};
 
 
 /// HomeCtrl's own colour, the seed of every tone when wallpaper colours are off (CtrlColors.TonalSeed).
-const SEED: Rgb = Rgb(0xA3 as f32 / 255.0, 0xE6 as f32 / 255.0, 0x35 as f32 / 255.0);
+const SEED: Rgb = Rgb(0x22 as f32 / 255.0, 0xD3 as f32 / 255.0, 0xEE as f32 / 255.0);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rgb(pub f32, pub f32, pub f32);
@@ -341,15 +341,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn lime_tones_match_the_android_formula() {
+    fn cyan_tones_match_the_android_formula() {
         let d = Tonal::from_seed(SEED, true);
-        assert_eq!(d.background.hex(), "#0F110C");
-        assert_eq!(d.surface.hex(), "#1D2018");
-        assert_eq!(d.primary.hex(), "#D5F2A6");
-        assert_eq!(d.primary_container.hex(), "#4C6228");
+        assert_eq!(d.background.hex(), "#0C1011");
+        assert_eq!(d.surface.hex(), "#181F20");
+        assert_eq!(d.primary.hex(), "#A6E8F2");
+        assert_eq!(d.primary_container.hex(), "#285A62");
         let l = Tonal::from_seed(SEED, false);
-        assert_eq!(l.background.hex(), "#F9FBF7");
-        assert_eq!(l.primary.hex(), "#608722");
-        assert_eq!(l.highest.hex(), "#E2E7DA");
+        assert_eq!(l.background.hex(), "#F7FAFB");
+        assert_eq!(l.primary.hex(), "#227987");
+        assert_eq!(l.highest.hex(), "#DAE5E7");
     }
 }

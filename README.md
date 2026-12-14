@@ -2,7 +2,7 @@
 
 A native [Home Assistant](https://www.home-assistant.io) app for Linux phones (postmarketOS, Alpine,
 Phosh), in Rust with GTK4 and libadwaita. Part of the Ctrl series by VKNXWorks, with the series'
-"Ctrl Tonal" look in HomeCtrl's own lime. No web view: every screen is native.
+"Ctrl Tonal" look in HomeCtrl's own cyan. No web view: every screen is native.
 
 ## Features
 
