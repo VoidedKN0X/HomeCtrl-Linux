@@ -272,11 +272,16 @@ fn fan(ctx: &Rc<Ctx>, body: &gtk::Box, e: &Entity) {
         rows.push(r.upcast());
     }
     if sf & 4 != 0 {
-        rows.push(option_row(ctx, t("Direction"), "__directions", "direction", "fan", "set_direction", "direction", |s| match s {
-            "forward" => t("Forward").into(),
-            "reverse" => t("Reverse").into(),
-            o => plain(o),
-        }).upcast());
+        let r = adw::SwitchRow::builder().title(t("Reverse direction")).build();
+        let c2 = ctx.clone();
+        r.connect_active_notify(move |r| {
+            if !c2.updating.get() {
+                c2.call("fan", "set_direction", json!({"direction": if r.is_active() { "reverse" } else { "forward" }}));
+            }
+        });
+        let r2 = r.clone();
+        ctx.on_update(move |e| r2.set_active(e.attr_str("direction") == Some("reverse")));
+        rows.push(r.upcast());
     }
     if sf & 8 != 0 {
         rows.push(option_row(ctx, t("Preset"), "preset_modes", "preset_mode", "fan", "set_preset_mode", "preset_mode", plain).upcast());
@@ -573,7 +578,7 @@ fn media(ctx: &Rc<Ctx>, body: &gtk::Box, e: &Entity) {
 }
 
 fn lock(ctx: &Rc<Ctx>, body: &gtk::Box, e: &Entity) {
-    let mut items: Vec<(&str, &str, Rc<dyn Fn()>)> = vec![("system-lock-screen-symbolic", t("Lock"), svc(ctx, "lock", "lock")), ("homectrl-lock-open-symbolic", t("Unlock"), svc(ctx, "lock", "unlock"))];
+    let mut items: Vec<(&str, &str, Rc<dyn Fn()>)> = vec![("system-lock-screen-symbolic", t("Lock"), svc(ctx, "lock", "lock")), ("homectrl-lock-open-symbolic", t("lock|Unlock"), svc(ctx, "lock", "unlock"))];
     if e.supported() & 1 != 0 {
         items.push(("homectrl-door-symbolic", t("Open"), svc(ctx, "lock", "open")));
     }

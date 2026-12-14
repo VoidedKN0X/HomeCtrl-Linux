@@ -32,7 +32,7 @@ pub fn act(win: &Window, e: &Entity, domain: &str, service: &str, data: Value) {
         let (title, label) = match service {
             "open" => (f("Open {name}?", &[("name", &name)]), t("Open")),
             s if s.starts_with("alarm_disarm") => (f("Disarm {name}?", &[("name", &name)]), t("Disarm")),
-            _ => (f("Unlock {name}?", &[("name", &name)]), t("Unlock")),
+            _ => (f("Unlock {name}?", &[("name", &name)]), t("lock|Unlock")),
         };
         crate::ui::widgets::confirm(win, &title, None, label, false, go);
     } else {

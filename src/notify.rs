@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 
 use crate::api::{self, ApiError};
 use crate::data::{lock, prefs, servers};
-use crate::i18n::{f, t};
+use crate::i18n::t;
 use crate::live::{self, Change, Conn};
 use crate::rt;
 use crate::sensors;
@@ -104,6 +104,11 @@ fn on_persistent(server_id: &str) {
     let current: Vec<(String, Value)> = c.notifications.borrow().iter().map(|(k, v)| (k.clone(), v.clone())).collect();
     let ids: HashSet<String> = current.iter().map(|(k, _)| k.clone()).collect();
     let (new, gone) = with_seen(|m| {
+        // The first time: what's there already counts as seen (only new ones become notifications).
+        if !m.contains_key(server_id) {
+            m.insert(server_id.to_string(), ids.clone());
+            return (vec![], vec![]);
+        }
         let seen = m.entry(server_id.to_string()).or_default();
         let new: Vec<_> = current.iter().filter(|(k, _)| !seen.contains(k)).cloned().collect();
         let gone: Vec<String> = seen.iter().filter(|k| !ids.contains(*k)).cloned().collect();
@@ -448,9 +453,4 @@ pub fn forget_server(id: &str) {
         withdraw(&format!("pn-{id}-{n}"));
     }
     SUBS.with(|m| m.borrow_mut().remove(id));
-}
-
-#[allow(dead_code)]
-fn unused() -> String {
-    f("{a}", &[("a", &1)])
 }

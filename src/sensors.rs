@@ -51,12 +51,12 @@ fn upower() -> Option<gio::DBusProxy> {
 
 pub fn battery() -> Battery {
     let Some(p) = upower() else { return Battery::default() };
-    let f = |k: &str| p.cached_property(k).and_then(|v| v.get::<f64>()).unwrap_or(0.0);
+    let prop = |k: &str| p.cached_property(k).and_then(|v| v.get::<f64>()).unwrap_or(0.0);
     Battery {
         present: p.cached_property("IsPresent").and_then(|v| v.get::<bool>()).unwrap_or(false),
-        percent: f("Percentage"),
+        percent: prop("Percentage"),
         state: p.cached_property("State").and_then(|v| v.get::<u32>()).unwrap_or(0),
-        temperature: f("Temperature"),
+        temperature: prop("Temperature"),
     }
 }
 

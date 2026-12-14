@@ -229,9 +229,9 @@ pub fn state_text(e: &Entity) -> String {
         "binary_sensor" => binary_text(e.device_class(), s == "on").into(),
         "cover" | "valve" => {
             let base = match s {
-                "open" => t("Open"),
+                "open" => t("state|Open"),
                 "closed" => t("Closed"),
-                "opening" => t("Opening"),
+                "opening" => t("state|Opening"),
                 "closing" => t("Closing"),
                 _ => return s.to_string(),
             };
@@ -241,13 +241,13 @@ pub fn state_text(e: &Entity) -> String {
             }
         }
         "lock" => match s {
-            "locked" => t("Locked").into(),
+            "locked" => t("state|Locked").into(),
             "unlocked" => t("Unlocked").into(),
             "locking" => t("Locking").into(),
             "unlocking" => t("Unlocking").into(),
             "jammed" => t("Jammed").into(),
-            "open" => t("Open").into(),
-            "opening" => t("Opening").into(),
+            "open" => t("state|Open").into(),
+            "opening" => t("state|Opening").into(),
             _ => s.into(),
         },
         "light" => {
@@ -352,7 +352,7 @@ pub fn state_text(e: &Entity) -> String {
 
 pub fn binary_text(class: &str, on: bool) -> &'static str {
     match (class, on) {
-        ("door" | "garage_door" | "opening" | "window", true) => t("Open"),
+        ("door" | "garage_door" | "opening" | "window", true) => t("state|Open"),
         ("door" | "garage_door" | "opening" | "window", false) => t("Closed"),
         ("motion" | "occupancy" | "presence" | "smoke" | "gas" | "carbon_monoxide" | "sound" | "vibration" | "tamper", true) => t("Detected"),
         ("motion" | "occupancy" | "presence" | "smoke" | "gas" | "carbon_monoxide" | "sound" | "vibration" | "tamper", false) => t("Clear"),
@@ -365,7 +365,7 @@ pub fn binary_text(class: &str, on: bool) -> &'static str {
         ("connectivity", true) => t("Connected"),
         ("connectivity", false) => t("Disconnected"),
         ("lock", true) => t("Unlocked"),
-        ("lock", false) => t("Locked"),
+        ("lock", false) => t("state|Locked"),
         ("plug", true) => t("Plugged in"),
         ("plug", false) => t("Unplugged"),
         ("problem" | "safety", true) => t("Problem"),
