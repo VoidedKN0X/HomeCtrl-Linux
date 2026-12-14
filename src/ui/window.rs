@@ -31,7 +31,7 @@ impl Window {
         toasts.set_child(Some(&nav));
         let win = adw::ApplicationWindow::builder().application(app).title("HomeCtrl").icon_name(crate::APP_ICON).default_width(400).default_height(800).width_request(360).height_request(294).content(&toasts).build();
         // For screenshots on a PC: HOMECTRL_SIZE=360x780.
-        if let Some((w, h)) = std::env::var("HOMECTRL_SIZE").ok().and_then(|v| v.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))) {
+        if let Some((w, h)) = crate::hook!("HOMECTRL_SIZE").ok().and_then(|v| v.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))) {
             win.set_default_size(w, h);
         }
         // With something running in the background, closing the window keeps HomeCtrl running.
@@ -48,11 +48,10 @@ impl Window {
             }
         });
         win.connect_visible_notify(|w| {
-            if w.is_visible() {
-                if let Some(me) = Window::current() {
+            if w.is_visible()
+                && let Some(me) = Window::current() {
                     me.use_active();
                 }
-            }
         });
         win.connect_is_active_notify(|w| {
             crate::debug(if w.is_active() { "window: focused" } else { "window: not focused" });

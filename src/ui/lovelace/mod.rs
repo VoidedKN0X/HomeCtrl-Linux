@@ -223,8 +223,8 @@ pub fn tab(win: &Window) -> gtk::Widget {
                 // The generated dashboards follow the areas, devices and entities.
                 Change::Registry => h.plan_if_generated(),
                 Change::Entities(list) if list.is_empty() => h.plan_if_generated(),
-                Change::Entities(list) => {
-                    if h.is_generated() {
+                Change::Entities(list)
+                    if h.is_generated() => {
                         let shown = h.shown.borrow().is_some();
                         let known = live::active().map(|c| list.iter().all(|i| c.entities.borrow().contains_key(i))).unwrap_or(true);
                         // An entity came or went.
@@ -232,7 +232,6 @@ pub fn tab(win: &Window) -> gtk::Widget {
                             h.plan_if_generated();
                         }
                     }
-                }
                 _ => {}
             }
         });
@@ -310,17 +309,16 @@ impl Home {
         let me = self.clone();
         rt::spawn_local(async move {
             // The user (admin or not) decides which dashboards are listed.
-            if c.user.borrow().is_null() {
-                if let Ok(u) = c.call(serde_json::json!({"type": "auth/current_user"})).await {
+            if c.user.borrow().is_null()
+                && let Ok(u) = c.call(serde_json::json!({"type": "auth/current_user"})).await {
                     c.user.replace(u);
                 }
-            }
             if let Err(e) = lovelace::refresh_list(&c).await {
                 crate::debug(&format!("lovelace: list: {e:?}"));
             }
             let key = me.current_key();
-            if key != OWN {
-                if let Err(e) = lovelace::fetch_config(&c, &key).await {
+            if key != OWN
+                && let Err(e) = lovelace::fetch_config(&c, &key).await {
                     crate::debug(&format!("lovelace: config {key}: {e:?}"));
                     if lovelace::config(&c.server_id, &key).is_none() {
                         me.fetching.set(false);
@@ -328,7 +326,6 @@ impl Home {
                         return;
                     }
                 }
-            }
             me.fetching.set(false);
             home::mark_dashboard(&key);
             me.render();
@@ -458,13 +455,12 @@ impl Home {
             }
             let (me, k, idx) = (Rc::downgrade(self), key.to_string(), *i);
             b.connect_clicked(move |_| {
-                if let Some(h) = me.upgrade() {
-                    if h.views.borrow().get(&k) != Some(&idx) {
+                if let Some(h) = me.upgrade()
+                    && h.views.borrow().get(&k) != Some(&idx) {
                         crate::app::haptic("button-pressed");
                         h.views.borrow_mut().insert(k.clone(), idx);
                         h.render();
                     }
-                }
             });
             self.tabs.append(&b);
         }

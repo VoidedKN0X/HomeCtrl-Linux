@@ -86,7 +86,7 @@ fn inline_marks(line: &str) -> String {
                 out.push_str(&format!("<a href=\"{}\">{}</a>", esc(&url), esc(&text)));
                 i += used;
             } else {
-                out.push_str("[");
+                out.push('[');
                 i += 1;
             }
         } else if c == '<' {

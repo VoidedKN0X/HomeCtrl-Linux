@@ -141,7 +141,7 @@ pub fn climate_dial(win: &Window, id: &str, size: i32) -> gtk::Widget {
                 (_, _, Some(v)) => big.append(&group(v, false)),
                 _ => big.append(&gtk::Label::builder().label("–").css_classes(["ha-big-number"]).build()),
             }
-            mode_l.set_label(&model::hvac_text(&s.mode));
+            mode_l.set_label(model::hvac_text(&s.mode));
             cur_l.set_label(&s.current.map(|c| format!("{} {unit}", model::trim_num(c))).unwrap_or_default());
             // − and + in the colour of what they move (heating, cooling).
             for b in [&minus_c, &plus_c] {
@@ -545,12 +545,11 @@ pub fn tall_switch(colour: Rc<dyn Fn() -> (f64, f64, f64)>, on_toggle: impl Fn(b
 
 /// The colour of an entity in its state (Home Assistant's state colours), for the big controls.
 pub fn state_rgb(e: &Entity) -> (f64, f64, f64) {
-    if e.domain() == "light" {
-        if let Some(c) = e.attr("rgb_color").as_array().filter(|a| a.len() == 3) {
+    if e.domain() == "light"
+        && let Some(c) = e.attr("rgb_color").as_array().filter(|a| a.len() == 3) {
             let v: Vec<f64> = c.iter().map(|x| x.as_f64().unwrap_or(0.0) / 255.0).collect();
             return (v[0], v[1], v[2]);
         }
-    }
     let class = crate::ui::lovelace::look::state_colour(e).unwrap_or("hc-accent");
     if class == "hc-accent" {
         return rgb(theme::palette().accent);

@@ -10,11 +10,10 @@ use gtk::{glib, gsk};
 use crate::ui::window::Window;
 
 fn scroller(w: &gtk::Widget) -> Option<gtk::ScrolledWindow> {
-    if let Some(s) = w.downcast_ref::<gtk::ScrolledWindow>() {
-        if s.vscrollbar_policy() != gtk::PolicyType::Never && s.is_mapped() && s.vadjustment().upper() > s.vadjustment().page_size() + 1.0 {
+    if let Some(s) = w.downcast_ref::<gtk::ScrolledWindow>()
+        && s.vscrollbar_policy() != gtk::PolicyType::Never && s.is_mapped() && s.vadjustment().upper() > s.vadjustment().page_size() + 1.0 {
             return Some(s.clone());
         }
-    }
     let mut c = w.first_child();
     while let Some(ch) = c {
         if let Some(s) = scroller(&ch) {
@@ -30,12 +29,11 @@ fn overflow(root: &gtk::Widget, w: &gtk::Widget, width: f32, out: &mut Vec<Strin
     if !w.is_mapped() {
         return;
     }
-    if let Some(b) = w.compute_bounds(root) {
-        if b.x() + b.width() > width + 1.0 && w.overflow() != gtk::Overflow::Hidden {
+    if let Some(b) = w.compute_bounds(root)
+        && b.x() + b.width() > width + 1.0 && w.overflow() != gtk::Overflow::Hidden {
             out.push(format!("{} {:?} x={:.0} w={:.0}", w.type_().name(), w.css_classes(), b.x(), b.width()));
             return;
         }
-    }
     let mut c = w.first_child();
     while let Some(ch) = c {
         overflow(root, &ch, width, out);
@@ -49,11 +47,10 @@ fn sizes(root: &gtk::Widget, w: &gtk::Widget, want: &[String]) {
         return;
     }
     let ty = w.type_().name().to_string();
-    if want.iter().any(|k| *k == ty || w.has_css_class(k)) {
-        if let Some(b) = w.compute_bounds(root) {
+    if want.iter().any(|k| *k == ty || w.has_css_class(k))
+        && let Some(b) = w.compute_bounds(root) {
             eprintln!("shot: size: {ty} {:?} x={:.0} y={:.0} w={:.1} h={:.1}", w.css_classes(), b.x(), b.y(), b.width(), b.height());
         }
-    }
     let mut c = w.first_child();
     while let Some(ch) = c {
         sizes(root, &ch, want);
@@ -82,9 +79,9 @@ pub fn start(win: &Window) {
     if !crate::test_mode() {
         return;
     }
-    let Ok(prefix) = std::env::var("HOMECTRL_SHOT") else { return };
-    let at = std::env::var("HOMECTRL_SHOT_AT").ok().and_then(|v| v.parse().ok()).unwrap_or(7000u64);
-    let pages: u32 = std::env::var("HOMECTRL_SHOT_PAGES").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
+    let Ok(prefix) = crate::hook!("HOMECTRL_SHOT") else { return };
+    let at = crate::hook!("HOMECTRL_SHOT_AT").ok().and_then(|v| v.parse().ok()).unwrap_or(7000u64);
+    let pages: u32 = crate::hook!("HOMECTRL_SHOT_PAGES").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
     let w = win.clone();
     glib::timeout_add_local_once(std::time::Duration::from_millis(at), move || {
         let root: gtk::Widget = w.widget().clone().upcast();
@@ -94,7 +91,7 @@ pub fn start(win: &Window) {
         for b in bad.iter().take(30) {
             eprintln!("shot: overflow: {b}");
         }
-        if let Ok(v) = std::env::var("HOMECTRL_SHOT_SIZES") {
+        if let Ok(v) = crate::hook!("HOMECTRL_SHOT_SIZES") {
             let want: Vec<String> = v.split(',').map(str::to_owned).collect();
             sizes(&root, &root, &want);
         }

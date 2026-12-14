@@ -135,12 +135,11 @@ pub fn tab(win: &Window, header: &gtk::Box) -> gtk::Widget {
     {
         let (w, l) = (win.clone(), list.clone());
         live::watch(&list, "", move |ch| {
-            if let live::Change::Status = ch {
-                if live::active().is_some_and(|c| c.connected()) && l.is_mapped() {
+            if let live::Change::Status = ch
+                && live::active().is_some_and(|c| c.connected()) && l.is_mapped() {
                     let (w, l) = (w.clone(), l.clone());
                     glib::timeout_add_local_once(std::time::Duration::from_millis(500), move || fill(&w, &l, None, prefs::load().logbook_hours));
                 }
-            }
         });
     }
     widgets::scroll(&col).upcast()

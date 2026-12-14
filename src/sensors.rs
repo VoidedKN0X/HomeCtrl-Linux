@@ -17,14 +17,13 @@ pub fn model() -> String {
 }
 
 pub fn manufacturer() -> String {
-    if let Some(c) = read_trim("/proc/device-tree/compatible") {
-        if let Some(v) = c.split('\0').next().and_then(|x| x.split(',').next()) {
+    if let Some(c) = read_trim("/proc/device-tree/compatible")
+        && let Some(v) = c.split('\0').next().and_then(|x| x.split(',').next()) {
             let mut ch = v.chars();
             if let Some(first) = ch.next() {
                 return first.to_uppercase().collect::<String>() + ch.as_str();
             }
         }
-    }
     read_trim("/sys/devices/virtual/dmi/id/sys_vendor").unwrap_or_else(|| "Linux".into())
 }
 

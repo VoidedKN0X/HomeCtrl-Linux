@@ -14,8 +14,6 @@ pub struct Prefs {
     pub theme: String,
     /// The phone's accent colour as the seed of every tone, instead of HomeCtrl's lime.
     pub wallpaper_colour: bool,
-    /// A solid tab bar instead of a see-through one.
-    pub reduce_transparency: bool,
     /// App lock: "IMMEDIATELY", "MINUTE_1", "MINUTES_5", "MINUTES_15", "HOUR_1" or "RESTART".
     pub lock_timeout: String,
     /// With the app lock on, notifications leave out names and messages.
@@ -37,6 +35,9 @@ pub struct Prefs {
     pub start_dashboards: std::collections::HashMap<String, String>,
     /// Hidden entities and configuration/diagnostic entities are shown too.
     pub show_hidden: bool,
+    /// "Run in the background": notifications and sensors keep going after the window closes, and
+    /// HomeCtrl starts at login without a window. Off: they only run while HomeCtrl is open.
+    pub run_in_background: bool,
 }
 
 impl Default for Prefs {
@@ -44,7 +45,6 @@ impl Default for Prefs {
         Self {
             theme: "SYSTEM".into(),
             wallpaper_colour: true,
-            reduce_transparency: false,
             lock_timeout: "IMMEDIATELY".into(),
             private_notifications: true,
             active_server: String::new(),
@@ -55,6 +55,7 @@ impl Default for Prefs {
             use_dashboards: true,
             start_dashboards: Default::default(),
             show_hidden: false,
+            run_in_background: true,
         }
     }
 }

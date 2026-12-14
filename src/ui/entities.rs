@@ -43,11 +43,10 @@ pub fn entity_row(win: &Window, id: &str, subtitle_area: bool) -> adw::ActionRow
             let Some(e) = c.entity(&id) else { return };
             r.set_title(&glib::markup_escape_text(&c.name(&id)));
             let mut sub = vec![];
-            if subtitle_area {
-                if let Some(a) = c.area_of(&id).and_then(|a| c.area_name(&a)) {
+            if subtitle_area
+                && let Some(a) = c.area_of(&id).and_then(|a| c.area_name(&a)) {
                     sub.push(a);
                 }
-            }
             sub.push(id.clone());
             r.set_subtitle(&glib::markup_escape_text(&sub.join(" · ")));
             icon.set_icon_name(Some(model::icon(&e)));

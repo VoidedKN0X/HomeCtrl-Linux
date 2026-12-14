@@ -232,8 +232,8 @@ fn on_connected(c: &Rc<Conn>) {
             subs.push(n);
         }
     }
-    if s.notify_target {
-        if let Some(reg) = servers::registration(&id) {
+    if s.notify_target
+        && let Some(reg) = servers::registration(&id) {
             let (sid, w, cw) = (id.clone(), reg.webhook_id.clone(), Rc::downgrade(c));
             if let Some(n) = c.subscribe(json!({"type": "mobile_app/push_notification_channel", "webhook_id": reg.webhook_id, "support_confirm": true}), move |ev| {
                 if let Some(c) = cw.upgrade() {
@@ -243,7 +243,6 @@ fn on_connected(c: &Rc<Conn>) {
                 subs.push(n);
             }
         }
-    }
     SUBS.with(|m| m.borrow_mut().insert(id.clone(), subs));
     if s.report_sensors {
         report(&id, true);
@@ -375,17 +374,17 @@ fn plan_sensors() {
 
 /// Something runs in the background for some server.
 pub fn keeps_running() -> bool {
-    servers::list().iter().any(|s| s.background() && s.signed_in())
+    crate::data::prefs::load().run_in_background && servers::list().iter().any(|s| s.background() && s.signed_in())
 }
 
 fn set_autostart(on: bool) {
     let dir = glib::user_config_dir().join("autostart");
     let file = dir.join(format!("{}.Background.desktop", crate::app_id()));
-    if !on || crate::test_mode() && std::env::var_os("HOMECTRL_TEST_AUTOSTART").is_none() {
+    if !on || crate::test_mode() && crate::hook!("HOMECTRL_TEST_AUTOSTART").ok().is_none() {
         let _ = std::fs::remove_file(file);
         return;
     }
-    let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "homectrl".into());
+    let exe = crate::exe_path();
     let _ = std::fs::create_dir_all(&dir);
     let _ = std::fs::write(
         file,

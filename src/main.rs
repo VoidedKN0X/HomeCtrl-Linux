@@ -2,6 +2,19 @@
 //! HomeCtrl for Linux phones: a native Home Assistant client on GTK4/libadwaita, in the look of the
 //! Ctrl series.
 
+/// A test or debug hook from the environment (`HOMECTRL_TAB`, …): only in builds with the
+/// `testhooks` feature (and unit tests); release builds don't read (or contain) them.
+#[macro_export]
+macro_rules! hook {
+    ($name:literal) => {{
+        #[cfg(any(test, feature = "testhooks"))]
+        let v = std::env::var($name);
+        #[cfg(not(any(test, feature = "testhooks")))]
+        let v: Result<String, std::env::VarError> = Err(std::env::VarError::NotPresent);
+        v
+    }};
+}
+
 mod api;
 mod app;
 mod data;
@@ -34,8 +47,11 @@ pub const APP_ICON: &str = "com.vknxworks.HomeCtrl";
 /// HOMECTRL_TEST=1: a test instance with its own app id, settings folder and keyring items, so it
 /// never talks to a running HomeCtrl or touches its data.
 pub fn test_mode() -> bool {
+    if !cfg!(any(test, feature = "testhooks")) {
+        return false;
+    }
     static T: OnceLock<bool> = OnceLock::new();
-    *T.get_or_init(|| std::env::var("HOMECTRL_TEST").is_ok_and(|v| v == "1"))
+    *T.get_or_init(|| crate::hook!("HOMECTRL_TEST").is_ok_and(|v| v == "1"))
 }
 
 pub fn app_id() -> &'static str {
@@ -46,7 +62,7 @@ pub const APP_ID: &str = "com.vknxworks.HomeCtrl";
 
 /// Debug output with HOMECTRL_DEBUG set (never anything secret).
 pub fn debug(msg: &str) {
-    if std::env::var_os("HOMECTRL_DEBUG").is_some() {
+    if crate::hook!("HOMECTRL_DEBUG").ok().is_some() {
         eprintln!("homectrl: {msg}");
     }
 }
@@ -60,6 +76,20 @@ fn string_action(app: &adw::Application, name: &str, f: impl Fn(&adw::Applicatio
         }
     });
     app.add_action(&act);
+}
+
+
+/// This program's path for desktop entries (autostart, "Open with"): the installed
+/// ~/.local/bin/homectrl when it is there, otherwise the running file, never with the " (deleted)"
+/// that /proc/self/exe shows while an update replaces it.
+pub fn exe_path() -> String {
+    let installed = gtk::glib::home_dir().join(".local/bin/homectrl");
+    let cur = std::env::current_exe().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+    let cur = cur.strip_suffix(" (deleted)").unwrap_or(&cur).to_string();
+    if installed.is_file() && (cur.is_empty() || !std::path::Path::new(&cur).is_file() || cur.ends_with("/.local/bin/homectrl")) {
+        return installed.to_string_lossy().to_string();
+    }
+    if cur.is_empty() { "homectrl".to_string() } else { cur }
 }
 
 fn main() -> gtk::glib::ExitCode {
@@ -76,14 +106,14 @@ fn main() -> gtk::glib::ExitCode {
         let mut p = data::prefs::load();
         // Testing hooks: HOMECTRL_THEME=light|dark|black and HOMECTRL_WALLPAPER=0 (HomeCtrl's own lime).
         if test_mode() {
-            if let Ok(th) = std::env::var("HOMECTRL_THEME") {
+            if let Ok(th) = crate::hook!("HOMECTRL_THEME") {
                 p = data::prefs::update(|p| p.theme = th.to_uppercase());
             }
-            if let Ok(w) = std::env::var("HOMECTRL_WALLPAPER") {
+            if let Ok(w) = crate::hook!("HOMECTRL_WALLPAPER") {
                 p = data::prefs::update(|p| p.wallpaper_colour = w != "0");
             }
         }
-        theme::init("/com/vknxworks/HomeCtrl", p.theme_key(), p.wallpaper_colour, p.reduce_transparency);
+        theme::init("/com/vknxworks/HomeCtrl", p.theme_key(), p.wallpaper_colour, false);
         let quit = gio::SimpleAction::new("quit", None);
         let a = app.clone();
         quit.connect_activate(move |_, _| a.quit());

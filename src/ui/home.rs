@@ -418,11 +418,10 @@ pub fn page(win: &Window) -> adw::NavigationPage {
             if matches!(c, Change::Status | Change::Registry) && live::active().is_some_and(|c| c.connected() && c.is_admin()) && !REPAIRS_FETCHED.with(|f| f.replace(true)) {
                 fetch_repairs();
             }
-            if let Change::Status = c {
-                if live::active().is_none_or(|c| !c.connected()) {
+            if let Change::Status = c
+                && live::active().is_none_or(|c| !c.connected()) {
                     REPAIRS_FETCHED.with(|f| f.set(false));
                 }
-            }
             if matches!(c, Change::Notifications | Change::Registry | Change::Status | Change::Lovelace(_)) {
                 s.fill_drawer();
             }
@@ -441,15 +440,16 @@ pub fn page(win: &Window) -> adw::NavigationPage {
     }
     // For checking screens on a device: HOMECTRL_TAB=logbook|history|…, HOMECTRL_DRAWER=1,
     // HOMECTRL_PAGE=you|settings|entity/light.x|…
-    if let Ok(tab) = std::env::var("HOMECTRL_TAB") {
+    if let Ok(tab) = crate::hook!("HOMECTRL_TAB") {
         gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(600), move || select(&tab));
     }
-    if std::env::var("HOMECTRL_DRAWER").is_ok_and(|v| v == "1") {
+    if crate::hook!("HOMECTRL_DRAWER").is_ok_and(|v| v == "1") {
         let s = split.clone();
         gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(2500), move || s.set_show_sidebar(true));
     }
+    #[cfg(feature = "testhooks")]
     crate::ui::shot::start(win);
-    if let Ok(p) = std::env::var("HOMECTRL_PAGE") {
+    if let Ok(p) = crate::hook!("HOMECTRL_PAGE") {
         let w = win.clone();
         gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(1500), move || {
             for one in p.split(',') {
@@ -458,15 +458,14 @@ pub fn page(win: &Window) -> adw::NavigationPage {
         });
     }
     // HOMECTRL_SCROLL=<px> scrolls the screen on top down that far once it's loaded.
-    if let Some(px) = std::env::var("HOMECTRL_SCROLL").ok().and_then(|v| v.parse::<f64>().ok()) {
+    if let Some(px) = crate::hook!("HOMECTRL_SCROLL").ok().and_then(|v| v.parse::<f64>().ok()) {
         let w = win.clone();
         gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(3500), move || {
             fn find(w: &gtk::Widget) -> Option<gtk::ScrolledWindow> {
-                if let Some(s) = w.downcast_ref::<gtk::ScrolledWindow>() {
-                    if s.vscrollbar_policy() != gtk::PolicyType::Never && s.is_mapped() && s.vadjustment().upper() > s.vadjustment().page_size() + 1.0 {
+                if let Some(s) = w.downcast_ref::<gtk::ScrolledWindow>()
+                    && s.vscrollbar_policy() != gtk::PolicyType::Never && s.is_mapped() && s.vadjustment().upper() > s.vadjustment().page_size() + 1.0 {
                         return Some(s.clone());
                     }
-                }
                 let mut c = w.first_child();
                 while let Some(ch) = c {
                     if let Some(s) = find(&ch) {

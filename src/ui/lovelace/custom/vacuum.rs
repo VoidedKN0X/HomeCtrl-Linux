@@ -185,14 +185,13 @@ fn modes(cfg: &Value, plat: &Value, cam: Option<&live::Entity>) -> Vec<Mode> {
         list = plat["map_modes"]["default_templates"].as_array().into_iter().flatten().map(|t| json!({"template": t})).collect();
         // The rooms of a map camera (Dreame, Xiaomi Cloud Map Extractor), as the card's
         // generated configuration has them.
-        if let Some(rooms) = cam.map(|c| c.attr("rooms")).filter(|r| r.is_object() && r.as_object().is_some_and(|o| !o.is_empty())) {
-            if let Some((tname, _)) = templates.as_object().and_then(|o| o.iter().find(|(_, v)| v["selection_type"] == "ROOM")) {
+        if let Some(rooms) = cam.map(|c| c.attr("rooms")).filter(|r| r.is_object() && r.as_object().is_some_and(|o| !o.is_empty()))
+            && let Some((tname, _)) = templates.as_object().and_then(|o| o.iter().find(|(_, v)| v["selection_type"] == "ROOM")) {
                 let sel: Vec<Value> = rooms.as_object().into_iter().flatten().filter_map(|(id, r)| room_selection(id, r)).collect();
                 if !sel.is_empty() {
                     list.insert(0, json!({"template": tname, "predefined_selections": sel}));
                 }
             }
-        }
     }
     list.iter()
         .map(|m| {
@@ -262,11 +261,10 @@ fn fill(v: &Value, vars: &serde_json::Map<String, Value>) -> Value {
     match v {
         Value::String(s) => {
             let whole = s.strip_prefix("[[").and_then(|r| r.strip_suffix("]]"));
-            if let Some(k) = whole.filter(|k| !k.contains("[[")) {
-                if let Some(x) = vars.get(k) {
+            if let Some(k) = whole.filter(|k| !k.contains("[["))
+                && let Some(x) = vars.get(k) {
                     return x.clone();
                 }
-            }
             let mut out = s.clone();
             for (k, x) in vars {
                 let rep = match x {
@@ -481,15 +479,13 @@ pub fn map_card(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
                     cr.set_dash(&[], 0.0);
                 }
                 // A predefined point.
-                if let Some(pos) = p["position"].as_array() {
-                    if let (Some(x), Some(y)) = (pos.first().and_then(Value::as_f64), pos.get(1).and_then(Value::as_f64)) {
-                        if let Some((px, py)) = to_px(w, h, x, y) {
+                if let Some(pos) = p["position"].as_array()
+                    && let (Some(x), Some(y)) = (pos.first().and_then(Value::as_f64), pos.get(1).and_then(Value::as_f64))
+                        && let Some((px, py)) = to_px(w, h, x, y) {
                             cr.set_source_rgba(ar, ag, ab, if picked { 1.0 } else { 0.5 });
                             cr.arc(px, py, 7.0, 0.0, std::f64::consts::TAU);
                             let _ = cr.fill();
                         }
-                    }
-                }
             }
             for z in &s.zones {
                 if let (Some(a1), Some(a2)) = (to_px(w, h, z[0], z[1]), to_px(w, h, z[2], z[3])) {
@@ -606,12 +602,11 @@ pub fn map_card(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
             let drawn = sel2.borrow_mut().drawing.take();
             let mut s = sel2.borrow_mut();
             if let Some((x1, y1, x2, y2)) = drawn {
-                if let (Some(a), Some(b)) = (to_vac2(x1, y1), to_vac2(x2, y2)) {
-                    if s.zones.len() < m.max_selections {
+                if let (Some(a), Some(b)) = (to_vac2(x1, y1), to_vac2(x2, y2))
+                    && s.zones.len() < m.max_selections {
                         s.zones.push([a.0, a.1, b.0, b.1]);
                         crate::app::haptic("button-pressed");
                     }
-                }
                 drop(s);
                 redraw2();
                 return;
@@ -654,11 +649,10 @@ pub fn map_card(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
                     s.points = vec![(vx, vy)];
                     crate::app::haptic("button-pressed");
                 }
-                "MANUAL_PATH" => {
-                    if s.points.len() < m.max_selections {
+                "MANUAL_PATH"
+                    if s.points.len() < m.max_selections => {
                         s.points.push((vx, vy));
                     }
-                }
                 _ => {}
             }
             drop(s);
@@ -834,8 +828,8 @@ fn fill_icons(ctx: &Rc<Ctx>, cfg: &Value, plat: &Value, e: &live::Entity, device
     if sup & 16 != 0 && e.state != "docked" {
         add("mdi:home-map-marker", t("Return to base"), "vacuum.return_to_base");
     }
-    if sup & 32 != 0 {
-        if let Some(list) = e.attr("fan_speed_list").as_array().filter(|l| !l.is_empty()) {
+    if sup & 32 != 0
+        && let Some(list) = e.attr("fan_speed_list").as_array().filter(|l| !l.is_empty()) {
             let opts: Vec<(String, String)> = list.iter().filter_map(|v| v.as_str()).map(|v| (v.to_string(), model::capitalise(&v.replace('_', " ")))).collect();
             let btn = icon_button("mdi:fan", t("Fan speed"));
             let (ctx, id, cur) = (ctx.clone(), id.clone(), e.attr_str("fan_speed").map(str::to_owned));
@@ -845,7 +839,6 @@ fn fill_icons(ctx: &Rc<Ctx>, cfg: &Value, plat: &Value, e: &live::Entity, device
             });
             b.append(&btn);
         }
-    }
     // The platform's menus: selects of the same device (water volume, mop humidity, mode).
     for ic in plat["icons"].as_array().into_iter().flatten().filter(|i| i["type"] == "menu") {
         let re = ic["unique_id_regex"].as_str().unwrap_or("").trim_start_matches('^').trim_end_matches('$');

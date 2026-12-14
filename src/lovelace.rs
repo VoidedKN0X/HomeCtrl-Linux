@@ -243,12 +243,11 @@ pub async fn refresh_list(c: &Conn) -> Result<Vec<Dash>, ApiError> {
     // The page Home Assistant opens first (per user, else for everyone), and the sidebar's order.
     let mut default_panel = String::new();
     for kind in ["frontend/get_user_data", "frontend/get_system_data"] {
-        if let Ok(r) = c.call(json!({"type": kind, "key": "core"})).await {
-            if let Some(p) = r["value"]["default_panel"].as_str().filter(|p| !p.is_empty()) {
+        if let Ok(r) = c.call(json!({"type": kind, "key": "core"})).await
+            && let Some(p) = r["value"]["default_panel"].as_str().filter(|p| !p.is_empty()) {
                 default_panel = p.to_string();
                 break;
             }
-        }
     }
     let side = c.call(json!({"type": "frontend/get_user_data", "key": "sidebar"})).await.unwrap_or(Value::Null);
     let strs = |v: &Value| -> Vec<String> { v.as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_owned)).collect() };

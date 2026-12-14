@@ -18,7 +18,7 @@ use crate::ui::widgets;
 use crate::ui::window::Window;
 
 fn ctx(win: &Window) -> Rc<Ctx> {
-    Rc::new(Ctx { win: win.clone(), navigate: Box::new(|p| lovelace::navigate(p)) })
+    Rc::new(Ctx { win: win.clone(), navigate: Box::new(lovelace::navigate) })
 }
 
 /// A row of chips, one selected; `on` gets the chosen key.
@@ -459,7 +459,7 @@ pub fn todo(win: &Window, actions: &gtk::Box) -> gtk::Widget {
         };
         if items.len() > 1 {
             let show = show.clone();
-            s2.append(&chips(&items, &first, move |k| show(k)));
+            s2.append(&chips(&items, &first, show));
         }
         s2.append(&body);
         show(first);

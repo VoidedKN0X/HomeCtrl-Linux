@@ -410,13 +410,11 @@ impl Session {
 
     /// The access token was refused although it should be valid: force a refresh next time.
     pub fn token_refused(&self) {
-        if let Ok(mut s) = self.state.lock() {
-            if let Some(t) = s.tokens.as_mut() {
-                if t.expires_at != 0 {
+        if let Ok(mut s) = self.state.lock()
+            && let Some(t) = s.tokens.as_mut()
+                && t.expires_at != 0 {
                     t.expires_at = 1;
                 }
-            }
-        }
     }
 
     fn url(base: &url::Url, path: &str) -> url::Url {

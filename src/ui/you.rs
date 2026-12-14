@@ -41,11 +41,10 @@ pub fn open(win: &Window) {
             if let Some(s) = &s {
                 parts.push(s.title());
             }
-            if let Some(c) = &c {
-                if !c.ha_version.borrow().is_empty() {
+            if let Some(c) = &c
+                && !c.ha_version.borrow().is_empty() {
                     parts.push(format!("Home Assistant {}", c.ha_version.borrow()));
                 }
-            }
             srv.set_label(&parts.join(" · "));
             widgets::clear(&state_slot);
             let (txt, kind) = match c.as_ref().map(|c| c.status()) {

@@ -267,8 +267,8 @@ fn sign_out(win: &Window, id: &str, remove: bool) {
     let (w, id) = (win.clone(), id.to_string());
     rt::spawn_local(async move {
         let tokens = servers::tokens(&id).ok();
-        if let (Some(tk), Some(session)) = (tokens, crate::api::session(&id)) {
-            if !tk.refresh_token.is_empty() {
+        if let (Some(tk), Some(session)) = (tokens, crate::api::session(&id))
+            && !tk.refresh_token.is_empty() {
                 let rtok = tk.refresh_token.clone();
                 let _ = rt::run(async move {
                     let _ = session.connect().await;
@@ -276,7 +276,6 @@ fn sign_out(win: &Window, id: &str, remove: bool) {
                 })
                 .await;
             }
-        }
         crate::app::forget_server_data(&id);
         if remove {
             servers::remove(&id);

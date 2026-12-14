@@ -55,9 +55,9 @@ pub fn get(kind: &'static str, create: bool) -> Option<[u8; 32]> {
     let key = block(async move {
         let kr = keyring().await?;
         crate::debug("keys: keyring open");
-        if let Ok(items) = kr.search_items(&attrs(kind)).await {
-            if let Some(item) = items.first() {
-                if let Ok(s) = item.secret().await {
+        if let Ok(items) = kr.search_items(&attrs(kind)).await
+            && let Some(item) = items.first()
+                && let Ok(s) = item.secret().await {
                     let b = base64::engine::general_purpose::STANDARD.decode(s.as_bytes()).ok()?;
                     if b.len() == 32 {
                         let mut k = [0u8; 32];
@@ -65,8 +65,6 @@ pub fn get(kind: &'static str, create: bool) -> Option<[u8; 32]> {
                         return Some(k);
                     }
                 }
-            }
-        }
         if !create {
             return None;
         }
@@ -85,11 +83,10 @@ pub fn get(kind: &'static str, create: bool) -> Option<[u8; 32]> {
 
 /// Deletes the key `kind` (turning the app lock off, fingerprint unlock off).
 pub fn delete(kind: &'static str) {
-    if let Ok(mut c) = CACHE.lock() {
-        if let Some(m) = c.as_mut() {
+    if let Ok(mut c) = CACHE.lock()
+        && let Some(m) = c.as_mut() {
             m.remove(kind);
         }
-    }
     block(async move {
         if let Some(kr) = keyring().await {
             let _ = kr.delete(&attrs(kind)).await;

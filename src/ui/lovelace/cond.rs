@@ -21,11 +21,10 @@ fn resolve(c: &Conn, v: &Value) -> Option<String> {
         Value::Bool(b) => b.to_string(),
         _ => return None,
     };
-    if s.contains('.') && !s.contains(' ') && s.split('.').next().is_some_and(|d| d.chars().all(|c| c.is_ascii_lowercase() || c == '_')) {
-        if let Some(e) = c.entity(&s) {
+    if s.contains('.') && !s.contains(' ') && s.split('.').next().is_some_and(|d| d.chars().all(|c| c.is_ascii_lowercase() || c == '_'))
+        && let Some(e) = c.entity(&s) {
             return Some(e.state);
         }
-    }
     Some(s)
 }
 

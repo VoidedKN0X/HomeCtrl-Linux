@@ -125,11 +125,10 @@ fn hero(win: &Window) -> gtk::Box {
     fill();
     let planned = Rc::new(Cell::new(false));
     live::watch(&h, "", move |ch| {
-        if let Change::Entities(list) = ch {
-            if !list.is_empty() && !list.iter().any(|i| i.starts_with("light.") || i.starts_with("weather.") || i.starts_with("cover.") || i.starts_with("lock.")) {
+        if let Change::Entities(list) = ch
+            && !list.is_empty() && !list.iter().any(|i| i.starts_with("light.") || i.starts_with("weather.") || i.starts_with("cover.") || i.starts_with("lock.")) {
                 return;
             }
-        }
         if !planned.replace(true) {
             let (fill, planned) = (fill.clone(), planned.clone());
             glib::timeout_add_local_once(std::time::Duration::from_millis(200), move || {

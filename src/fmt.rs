@@ -27,11 +27,10 @@ pub fn day(ts: f64) -> String {
         if same(&d, n) {
             return t("Today").into();
         }
-        if let Ok(y) = n.add_days(-1) {
-            if same(&d, &y) {
+        if let Ok(y) = n.add_days(-1)
+            && same(&d, &y) {
                 return t("Yesterday").into();
             }
-        }
     }
     format!("{} {}", d.day_of_month(), month(d.month()))
 }

@@ -316,11 +316,10 @@ impl Remote {
             _ => {
                 let mut a = a.clone();
                 // Elements act on the card's remote or media player when they don't say.
-                if a["target"].is_null() && a["data"]["entity_id"].is_null() {
-                    if let Some(id) = self.remote_id.clone().or(self.media_player_id.clone()) {
+                if a["target"].is_null() && a["data"]["entity_id"].is_null()
+                    && let Some(id) = self.remote_id.clone().or(self.media_player_id.clone()) {
                         a["target"] = json!({"entity_id": id});
                     }
-                }
                 action::run(&self.ctx, &a, self.remote_id.as_deref());
             }
         }

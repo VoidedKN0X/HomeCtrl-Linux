@@ -29,11 +29,10 @@ pub fn load_picture(pic: &gtk::Picture, path: &str) {
     let Some(session) = live::active().map(|c| c.session()) else { return };
     let (pic, path) = (pic.clone(), path.to_string());
     rt::spawn_local(async move {
-        if let Ok(b) = rt::run(async move { api::ha::picture(&session, &path).await }).await {
-            if let Some(tx) = texture(b) {
+        if let Ok(b) = rt::run(async move { api::ha::picture(&session, &path).await }).await
+            && let Some(tx) = texture(b) {
                 pic.set_paintable(Some(&tx));
             }
-        }
     });
 }
 
@@ -56,11 +55,10 @@ pub fn keep_fresh(pic: &gtk::Picture, id: &str, secs: u32) {
             rt::spawn_local(async move {
                 let r = rt::run(async move { api::ha::camera_image(&session, &id).await }).await;
                 busy.set(false);
-                if let Ok(b) = r {
-                    if let Some(tx) = texture(b) {
+                if let Ok(b) = r
+                    && let Some(tx) = texture(b) {
                         pic.set_paintable(Some(&tx));
                     }
-                }
             });
         }
     };

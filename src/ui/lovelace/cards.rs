@@ -98,11 +98,10 @@ fn state_of(e: &Entity, cfg: &Value) -> String {
         return format!("{}{}{}", cfg["prefix"].as_str().unwrap_or(""), s, cfg["suffix"].as_str().unwrap_or(""));
     }
     let mut s = model::state_text(e);
-    if let Some(u) = cfg["unit"].as_str() {
-        if let Ok(v) = e.state.parse::<f64>() {
+    if let Some(u) = cfg["unit"].as_str()
+        && let Ok(v) = e.state.parse::<f64>() {
             s = format!("{} {u}", model::trim_num(v));
         }
-    }
     s
 }
 
@@ -181,11 +180,10 @@ pub fn load_image(pic: &gtk::Picture, url: &str) {
         return;
     }
     rt::spawn_local(async move {
-        if let Ok(b) = rt::run(async move { api::ha::public_picture(&url).await }).await {
-            if let Ok(tx) = gtk::gdk::Texture::from_bytes(&glib::Bytes::from_owned(b)) {
+        if let Ok(b) = rt::run(async move { api::ha::public_picture(&url).await }).await
+            && let Ok(tx) = gtk::gdk::Texture::from_bytes(&glib::Bytes::from_owned(b)) {
                 pic.set_paintable(Some(&tx));
             }
-        }
     });
 }
 
@@ -625,13 +623,11 @@ fn badges(ctx: &Rc<Ctx>, list: &Value) -> gtk::Widget {
             // Badges for the entities in the given states.
             let filt = b["state_filter"].clone();
             for e in b["entities"].as_array().into_iter().flatten() {
-                if let Some(id) = ent(e) {
-                    if entity(&id).is_some_and(|x| filt.as_array().is_none_or(|f| f.iter().any(|s| s.as_str() == Some(x.state.as_str())))) {
-                        if let Some(w) = badge(ctx, &json!({"type": "entity", "entity": id}), false) {
+                if let Some(id) = ent(e)
+                    && entity(&id).is_some_and(|x| filt.as_array().is_none_or(|f| f.iter().any(|s| s.as_str() == Some(x.state.as_str()))))
+                        && let Some(w) = badge(ctx, &json!({"type": "entity", "entity": id}), false) {
                             fb.append(&w);
                         }
-                    }
-                }
             }
             continue;
         }
@@ -979,11 +975,10 @@ fn feature(ctx: &Rc<Ctx>, id: &str, f: &Value) -> Option<gtk::Widget> {
             row.append(&gtk::Image::from_icon_name("audio-volume-medium-symbolic"));
             row.append(&s);
             follow(&row, vec![id.clone()], move || {
-                if !recently(&touched) {
-                    if let Some(e) = entity(&id) {
+                if !recently(&touched)
+                    && let Some(e) = entity(&id) {
                         s.set_value(e.attr_f64("volume_level").unwrap_or(0.0) * 100.0);
                     }
-                }
             });
         }
         _ => return None,
@@ -1071,11 +1066,10 @@ fn row(ctx: &Rc<Ctx>, entry: &Value, card_cfg: &Value) -> Option<gtk::Widget> {
                     return;
                 }
                 widgets::clear(&h2);
-                if ok {
-                    if let Some(r) = row(&ctx, &inner, &card_cfg) {
+                if ok
+                    && let Some(r) = row(&ctx, &inner, &card_cfg) {
                         h2.append(&r);
                     }
-                }
             });
             return Some(holder.upcast());
         }
@@ -1842,12 +1836,11 @@ fn humidifier(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
     let top = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let name = gtk::Label::builder().css_classes(["card-title"]).hexpand(true).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build();
     top.append(&name);
-    if let Some(w) = feature(ctx, &id, &json!({"type": "toggle"})) {
-        if let Some(sw) = w.last_child() {
+    if let Some(w) = feature(ctx, &id, &json!({"type": "toggle"}))
+        && let Some(sw) = w.last_child() {
             sw.unparent();
             top.append(&sw);
         }
-    }
     b.append(&top);
     let current = gtk::Label::builder().css_classes(["meta"]).build();
     b.append(&current);
@@ -1887,11 +1880,10 @@ fn light(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
     b.append(&icon);
     b.append(&pct);
     b.append(&name);
-    if entity(&id).is_some_and(|e| e.attr("supported_color_modes").as_array().is_some_and(|m| m.iter().any(|x| x != "onoff"))) {
-        if let Some(w) = feature(ctx, &id, &json!({"type": "light-brightness"})) {
+    if entity(&id).is_some_and(|e| e.attr("supported_color_modes").as_array().is_some_and(|m| m.iter().any(|x| x != "onoff")))
+        && let Some(w) = feature(ctx, &id, &json!({"type": "light-brightness"})) {
             b.append(&w);
         }
-    }
     let (id2, cfg2, ib, name2) = (id.clone(), cfg.clone(), icon.clone(), name.clone());
     follow(&b, vec![id.clone()], move || {
         name2.set_label(&name_of(&cfg2, &id2));
@@ -2191,11 +2183,10 @@ fn area(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
         }
     });
     let mut acfg = cfg.clone();
-    if acfg["tap_action"].is_null() {
-        if let Some(p) = cfg["navigation_path"].as_str() {
+    if acfg["tap_action"].is_null()
+        && let Some(p) = cfg["navigation_path"].as_str() {
             acfg["tap_action"] = json!({"action": "navigate", "navigation_path": p});
         }
-    }
     action::attach(ctx, &top, &acfg, None, D::None, D::None);
     b.upcast()
 }
@@ -2217,12 +2208,11 @@ pub(crate) fn entity_picture(pic: &gtk::Picture, id: &str) {
     let last = Rc::new(RefCell::new(String::new()));
     let (pic2, id2) = (pic.clone(), id.to_string());
     follow(pic, vec![id.to_string()], move || {
-        if let Some(p) = entity(&id2).and_then(|e| e.attr_str("entity_picture").map(str::to_owned)) {
-            if *last.borrow() != p {
+        if let Some(p) = entity(&id2).and_then(|e| e.attr_str("entity_picture").map(str::to_owned))
+            && *last.borrow() != p {
                 last.replace(p.clone());
                 load_image(&pic2, &p);
             }
-        }
     });
 }
 
@@ -2351,7 +2341,7 @@ fn markdown_card(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
         return b.upcast();
     }
     // A template: Home Assistant renders it, and again whenever what it uses changes.
-    l.set_markup(&markdown::to_markup(&content.split("{{").next().unwrap_or("")));
+    l.set_markup(&markdown::to_markup(content.split("{{").next().unwrap_or("")));
     let sub: Rc<Cell<Option<u64>>> = Rc::new(Cell::new(None));
     let start = {
         let (l, sub, content, entity) = (l.clone(), sub.clone(), content.clone(), cfg["entity_id"].clone());
@@ -2561,11 +2551,10 @@ fn area_compact(ctx: &Rc<Ctx>, cfg: &Value, area_id: &str) -> gtk::Widget {
         let Some(c) = live::active() else { return };
         let mut parts = vec![];
         for (class, sensor) in [("temperature", &a2.temperature), ("humidity", &a2.humidity)] {
-            if wanted.iter().any(|w| w == class) {
-                if let Some(e) = sensor.as_ref().and_then(|s| c.entity(s)) {
+            if wanted.iter().any(|w| w == class)
+                && let Some(e) = sensor.as_ref().and_then(|s| c.entity(s)) {
                     parts.push(model::state_text(&e));
                 }
-            }
         }
         sensors.set_label(&parts.join(" · "));
         sensors.set_visible(!parts.is_empty());

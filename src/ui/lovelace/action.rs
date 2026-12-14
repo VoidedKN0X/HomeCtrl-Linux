@@ -108,11 +108,10 @@ fn perform(ctx: &Rc<Ctx>, a: &Value, entity: Option<&str>) {
     let mut target = a["target"].clone();
     // "entity_id: entity" means the card's own entity.
     for v in [&mut target, &mut data] {
-        if v["entity_id"] == "entity" {
-            if let Some(e) = entity {
+        if v["entity_id"] == "entity"
+            && let Some(e) = entity {
                 v["entity_id"] = json!(e);
             }
-        }
     }
     let mut msg = json!({"type": "call_service", "domain": domain, "service": service, "service_data": data});
     if target.is_object() {

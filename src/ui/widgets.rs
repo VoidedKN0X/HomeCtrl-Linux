@@ -151,7 +151,7 @@ pub fn row(title: &str, subtitle: Option<&str>, icon: Option<&str>) -> adw::Acti
     if let Some(s) = subtitle.filter(|s| !s.is_empty()) {
         r.set_subtitle(&esc(s));
     }
-    r.set_subtitle_lines(4);
+    r.set_subtitle_lines(0);
     if let Some(i) = icon {
         r.add_prefix(&icon_tile(i, None));
     }
@@ -191,7 +191,7 @@ pub fn switch_row(title: &str, subtitle: Option<&str>, icon: Option<&str>, activ
     if let Some(s) = subtitle.filter(|s| !s.is_empty()) {
         r.set_subtitle(&esc(s));
     }
-    r.set_subtitle_lines(5);
+    r.set_subtitle_lines(0);
     if let Some(i) = icon {
         r.add_prefix(&icon_tile(i, None));
     }

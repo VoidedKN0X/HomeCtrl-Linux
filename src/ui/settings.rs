@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Settings: the look (theme), privacy and security (app lock with PIN and fingerprint, private
-//! notifications, colour from wallpaper, reduce transparency), opening homectrl:// links, and
+//! notifications, colour from wallpaper), opening homectrl:// links, and
 //! the language.
 
 use adw::prelude::*;
@@ -84,8 +84,8 @@ fn build(win: &Window, col: &gtk::Box) {
             gtk::glib::idle_add_local_once(move || rebuild(&w, &c2));
         }));
     }
-    if p.use_dashboards {
-        if let Some(s) = crate::data::servers::active() {
+    if p.use_dashboards
+        && let Some(s) = crate::data::servers::active() {
             let mut opts: Vec<(String, String)> = crate::lovelace::dashboards(&s.id).into_iter().map(|d| (d.key, d.title)).collect();
             opts.push((crate::lovelace::OWN.to_string(), t("All entities").to_string()));
             let cur = p.start_dashboards.get(&s.id).cloned().filter(|k| opts.iter().any(|(o, _)| o == k)).unwrap_or_else(|| opts[0].0.clone());
@@ -98,7 +98,6 @@ fn build(win: &Window, col: &gtk::Box) {
                 crate::ui::lovelace::rebuild();
             }));
         }
-    }
     g.add(&widgets::switch_row(t("Show hidden and diagnostic entities"), Some(t("Also show entities hidden in Home Assistant, and configuration and diagnostic entities, on HomeCtrl's own layout and on generated dashboards.")), Some("view-reveal-symbolic"), p.show_hidden, |on| {
         prefs::update(|p| p.show_hidden = on);
         crate::ui::lovelace::rebuild();
@@ -183,14 +182,19 @@ fn build(win: &Window, col: &gtk::Box) {
             prefs::update(|p| p.private_notifications = on);
         }));
     }
-    // As on Android, the look's two switches sit at the end of this group.
+    // The look's switch sits at the end of this group. (No "Reduce transparency": nothing in
+    // HomeCtrl is see-through or blurred; it follows Home Assistant's solid layout.)
     g.add(&widgets::switch_row(t("Colour from wallpaper"), Some(t("Use your wallpaper's colour as the accent instead of this app's own")), Some("preferences-color-symbolic"), p.wallpaper_colour, |on| {
         let p = prefs::update(|p| p.wallpaper_colour = on);
-        crate::theme::set_options(p.wallpaper_colour, p.reduce_transparency);
+        crate::theme::set_options(p.wallpaper_colour, false);
     }));
-    g.add(&widgets::switch_row(t("Reduce transparency"), Some(t("Solid panels instead of glass, nothing blurred")), Some("view-restore-symbolic"), p.reduce_transparency, |on| {
-        let p = prefs::update(|p| p.reduce_transparency = on);
-        crate::theme::set_options(p.wallpaper_colour, p.reduce_transparency);
+    col.append(&g.root);
+
+    // Run in the background: notifications and sensors after the window closes, and at login.
+    let g = widgets::Group::new(Some(t("Background")));
+    g.add(&widgets::switch_row(t("Run in the background"), Some(t("Keeps HomeCtrl running after you close it and starts it when you log in, for the notifications and sensors you turned on for a server. When off, they only work while HomeCtrl is open.")), Some("system-run-symbolic"), p.run_in_background, |on| {
+        prefs::update(|p| p.run_in_background = on);
+        crate::notify::apply();
     }));
     col.append(&g.root);
 

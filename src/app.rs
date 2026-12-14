@@ -49,8 +49,8 @@ fn seed_for_testing(app: &adw::Application) {
     if !crate::test_mode() {
         return;
     }
-    if std::env::var("HOMECTRL_SEED_BACKGROUND").is_ok() {
-        if let Some(s) = servers::active().filter(|s| !s.background()) {
+    if crate::hook!("HOMECTRL_SEED_BACKGROUND").is_ok()
+        && let Some(s) = servers::active().filter(|s| !s.background()) {
             let id = s.id.clone();
             // Kept running while it registers (a --background start has no window).
             let hold = app.hold();
@@ -67,8 +67,7 @@ fn seed_for_testing(app: &adw::Application) {
                 }
             });
         }
-    }
-    let Ok(seed) = std::env::var("HOMECTRL_SEED") else { return };
+    let Ok(seed) = crate::hook!("HOMECTRL_SEED") else { return };
     if !servers::is_empty() {
         return;
     }

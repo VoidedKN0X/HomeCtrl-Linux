@@ -15,6 +15,7 @@ pub mod notifications;
 pub mod panels;
 pub mod server;
 pub mod settings;
+#[cfg(feature = "testhooks")]
 pub mod shot;
 pub mod signin;
 pub mod tile;

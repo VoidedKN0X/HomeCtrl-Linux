@@ -86,11 +86,10 @@ fn entities(c: &Conn, dev: &str, keys: &[&str]) -> HashMap<String, String> {
                         }
                     } else if tk == *key {
                         out.insert(key.to_string(), id.clone());
-                    } else if let Some((base, n)) = key.rsplit_once('_').filter(|(_, n)| n.chars().all(|c| c.is_ascii_digit()) && !n.is_empty()) {
-                        if tk == base && states.get(id).is_some_and(|e| e.attr("slot").as_i64().map(|s| s.to_string()).or(e.attr("slot").as_str().map(str::to_owned)).as_deref() == Some(n)) {
+                    } else if let Some((base, n)) = key.rsplit_once('_').filter(|(_, n)| n.chars().all(|c| c.is_ascii_digit()) && !n.is_empty())
+                        && tk == base && states.get(id).is_some_and(|e| e.attr("slot").as_i64().map(|s| s.to_string()).or(e.attr("slot").as_str().map(str::to_owned)).as_deref() == Some(n)) {
                             out.insert(key.to_string(), id.clone());
                         }
-                    }
                 }
                 // Printers set up through Node-RED: entity ids ending in the key.
                 Some("mqtt") if id.ends_with(key.trim_start_matches('^')) => {
@@ -442,11 +441,10 @@ fn progress_texts(cfg: &Value, ents: &HashMap<String, String>) -> (f64, String, 
         left = format!("{left} · {}/{}", a.state, b.state);
     }
     let mut right = available(ents.get("remaining_time")).and_then(|e| as_minutes(&e)).map(|m| format!("-{}", minutes_text(m))).unwrap_or_default();
-    if cfg["show_end_time"].as_bool() != Some(false) {
-        if let Some(e) = end_time(ents) {
+    if cfg["show_end_time"].as_bool() != Some(false)
+        && let Some(e) = end_time(ents) {
             right = format!("{right} ({e})");
         }
-    }
     (pct / 100.0, left, right)
 }
 
@@ -553,11 +551,10 @@ fn status_minimal(ctx: &Rc<Ctx>, cfg: &Value, ents: &Rc<HashMap<String, String>>
     if let Some(m) = available(ents.get("remaining_time")).and_then(|e| as_minutes(&e)).filter(|m| *m > 0.0) {
         parts.push(f("{time} left", &[("time", &minutes_text(m))]));
     }
-    if cfg["show_end_time"].as_bool() == Some(true) {
-        if let Some(e) = end_time(ents) {
+    if cfg["show_end_time"].as_bool() == Some(true)
+        && let Some(e) = end_time(ents) {
             parts.push(e);
         }
-    }
     mid.append(&label(&parts.join(" · "), &["meta"]));
     let cover_right = cfg["cover_position"] == "right";
     let camera_left = cfg["camera_position"] == "left";
@@ -610,8 +607,8 @@ fn control_buttons(ctx: &Rc<Ctx>, dev: &str, ents: &Rc<HashMap<String, String>>,
         b.update_property(&[gtk::accessible::Property::Label(tip)]);
         b
     };
-    if light {
-        if let Some(e) = available(ents.get("chamber_light")) {
+    if light
+        && let Some(e) = available(ents.get("chamber_light")) {
             let b = button("mdi:lightbulb", t("Chamber light"), true);
             if e.state == "on" {
                 b.add_css_class("lit");
@@ -620,7 +617,6 @@ fn control_buttons(ctx: &Rc<Ctx>, dev: &str, ents: &Rc<HashMap<String, String>>,
             b.connect_clicked(move |_| super::super::action::toggle(&ctx, &e.id));
             row.append(&b);
         }
-    }
     if skip_possible(ents) {
         let b = button("mdi:debug-step-over", t("Skip objects"), true);
         let (ctx, dev, ents) = (ctx.clone(), dev.to_string(), ents.clone());
@@ -1077,11 +1073,10 @@ struct PrinterError {
 
 fn errors_of(ents: &HashMap<String, String>) -> Vec<PrinterError> {
     let mut out = vec![];
-    if let Some(e) = available(ents.get("print_error")).filter(|e| e.state == "on") {
-        if let Some(m) = e.attr_str("error").filter(|s| !s.trim().is_empty()) {
+    if let Some(e) = available(ents.get("print_error")).filter(|e| e.state == "on")
+        && let Some(m) = e.attr_str("error").filter(|s| !s.trim().is_empty()) {
             out.push(PrinterError { severity: "fatal".into(), message: m.to_string(), code: e.attr_str("code").map(str::to_owned), url: None });
         }
-    }
     if let Some(e) = available(ents.get("hms_errors")).filter(|e| e.state == "on") {
         let n = e.attr("Count").as_i64().or(e.attr_str("Count").and_then(|s| s.parse().ok())).unwrap_or(0);
         let mut hms = vec![];
@@ -1165,11 +1160,10 @@ fn error_card(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
                 let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
                 text.set_hexpand(true);
                 text.append(&widgets::label(&e.message, &[]));
-                if cfg["show_codes"].as_bool() != Some(false) {
-                    if let Some(code) = &e.code {
+                if cfg["show_codes"].as_bool() != Some(false)
+                    && let Some(code) = &e.code {
                         text.append(&widgets::label(code, &["meta"]));
                     }
-                }
                 row.append(&text);
                 if let Some(u) = e.url.clone() {
                     let ctx = ctx.clone();

@@ -648,16 +648,14 @@ impl Conn {
             }
         }
         self.registry.replace(reg);
-        if self.icons.borrow().is_null() {
-            if let Ok(v) = self.call(json!({"type": "frontend/get_icons", "category": "entity_component"})).await {
+        if self.icons.borrow().is_null()
+            && let Ok(v) = self.call(json!({"type": "frontend/get_icons", "category": "entity_component"})).await {
                 self.icons.replace(v["resources"].clone());
             }
-        }
-        if self.user.borrow().is_null() {
-            if let Ok(u) = self.call(json!({"type": "auth/current_user"})).await {
+        if self.user.borrow().is_null()
+            && let Ok(u) = self.call(json!({"type": "auth/current_user"})).await {
                 self.user.replace(u);
             }
-        }
         emit(&self.server_id, &Change::Registry);
     }
 
@@ -972,7 +970,7 @@ impl Watcher {
 pub fn watch_entity(owner: &impl IsA<gtk::Widget>, entity_id: &str, f: impl Fn() + 'static) {
     let eid = entity_id.to_string();
     watch(owner, "", move |c| match c {
-        Change::Entities(list) if list.is_empty() || list.iter().any(|x| *x == eid) => f(),
+        Change::Entities(list) if list.is_empty() || list.contains(&eid) => f(),
         Change::Registry => f(),
         _ => {}
     });

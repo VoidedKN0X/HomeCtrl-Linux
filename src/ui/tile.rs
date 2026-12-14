@@ -78,7 +78,7 @@ fn fill(icon: &gtk::Button, name: &gtk::Label, state: &gtk::Label, card: &gtk::B
     } else {
         card.remove_css_class("unavailable");
     }
-    icon.set_tooltip_text(Some(&if model::has_quick_action(&e) { t("Quick action") } else { t("Details") }.to_string()));
+    icon.set_tooltip_text(Some(if model::has_quick_action(&e) { t("Quick action") } else { t("Details") }));
 }
 
 /// The usual square-ish tile.

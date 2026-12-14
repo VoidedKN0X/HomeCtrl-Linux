@@ -500,11 +500,10 @@ pub fn percent(n: &str) -> String {
 }
 
 pub fn number_with_unit(e: &Entity) -> String {
-    if e.device_class() == "timestamp" {
-        if let Some(ts) = crate::api::ha::parse_time(&e.state) {
+    if e.device_class() == "timestamp"
+        && let Some(ts) = crate::api::ha::parse_time(&e.state) {
             return crate::fmt::relative(ts);
         }
-    }
     let unit = e.attr_str("unit_of_measurement").unwrap_or("");
     match e.state.parse::<f64>() {
         Ok(v) if e.state.chars().any(|c| c.is_ascii_digit()) => {

@@ -54,19 +54,17 @@ pub fn on_background() {
 pub fn on_foreground() {
     let since = BACKGROUND_AT.with(|b| b.replace(0));
     let exempt = EXEMPT.with(|e| e.replace(false));
-    if lock::enabled() && lock::is_open() && since > 0 {
-        if let Some(limit) = timeout_ms() {
+    if lock::enabled() && lock::is_open() && since > 0
+        && let Some(limit) = timeout_ms() {
             let limit = if exempt { limit.max(5 * 60_000) } else { limit };
             if now_ms() - since >= limit {
                 lock_now();
             }
         }
-    }
-    if lock::enabled() && !lock::is_open() && !SHOWN.with(|s| s.get()) {
-        if let Some(w) = Window::current() {
+    if lock::enabled() && !lock::is_open() && !SHOWN.with(|s| s.get())
+        && let Some(w) = Window::current() {
             lock_screen(&w);
         }
-    }
 }
 
 /// Wipes the vault key and the sign-in sessions, and covers the app.
@@ -605,11 +603,10 @@ pub async fn verify_fingerprint() -> bool {
     let (tx, rx) = async_channel::bounded::<bool>(1);
     #[allow(deprecated)]
     let sub = conn.signal_subscribe(Some("net.reactivated.Fprint"), Some(iface), Some("VerifyStatus"), Some(&path), None, gio::DBusSignalFlags::NONE, move |_, _, _, _, _, params| {
-        if let Some((result, done)) = params.get::<(String, bool)>() {
-            if done || result == "verify-match" {
+        if let Some((result, done)) = params.get::<(String, bool)>()
+            && (done || result == "verify-match") {
                 let _ = tx.try_send(result == "verify-match");
             }
-        }
     });
     let started = fprint_call(&conn, &path, iface, "VerifyStart", Some(&("any",).to_variant())).await.is_ok();
     let ok = if started {

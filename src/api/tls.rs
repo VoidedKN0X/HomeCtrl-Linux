@@ -52,11 +52,10 @@ struct Pinned {
 
 impl ServerCertVerifier for Pinned {
     fn verify_server_cert(&self, end_entity: &CertificateDer<'_>, intermediates: &[CertificateDer<'_>], server_name: &ServerName<'_>, ocsp: &[u8], now: UnixTime) -> Result<ServerCertVerified, rustls::Error> {
-        if let Some(pin) = &self.pin {
-            if sha256(end_entity.as_ref()).eq_ignore_ascii_case(pin) {
+        if let Some(pin) = &self.pin
+            && sha256(end_entity.as_ref()).eq_ignore_ascii_case(pin) {
                 return Ok(ServerCertVerified::assertion());
             }
-        }
         match self.system.verify_server_cert(end_entity, intermediates, server_name, ocsp, now) {
             Ok(v) => Ok(v),
             Err(_) if self.pin.is_some() => Err(rustls::Error::General(PIN_MISMATCH.into())),

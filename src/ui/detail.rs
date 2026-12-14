@@ -611,8 +611,8 @@ fn media(ctx: &Rc<Ctx>, body: &gtk::Box, e: &Entity) {
             // The middle button shows pause while playing.
             let mut c = row.first_child();
             while let Some(col) = c {
-                if let Some(b) = col.first_child().and_then(|b| b.downcast::<gtk::Button>().ok()) {
-                    if b.tooltip_text().as_deref() == Some(t("Play or pause")) {
+                if let Some(b) = col.first_child().and_then(|b| b.downcast::<gtk::Button>().ok())
+                    && b.tooltip_text().as_deref() == Some(t("Play or pause")) {
                         b.set_icon_name(if e.state == "playing" { "media-playback-pause-symbolic" } else { "media-playback-start-symbolic" });
                         if e.state == "playing" {
                             b.add_css_class("on");
@@ -620,7 +620,6 @@ fn media(ctx: &Rc<Ctx>, body: &gtk::Box, e: &Entity) {
                             b.remove_css_class("on");
                         }
                     }
-                }
                 c = col.next_sibling();
             }
         });
@@ -784,7 +783,7 @@ fn number(ctx: &Rc<Ctx>, body: &gtk::Box, e: &Entity) {
         let (s2, c3) = (s.clone(), ctx.clone());
         ctx.on_update(move |e| {
             let v = e.state.parse::<f64>().unwrap_or(lo);
-            val.set_label(&format!("{} {unit}", model::trim_num(v)).trim().to_string());
+            val.set_label(format!("{} {unit}", model::trim_num(v)).trim());
             if !c3.held() {
                 s2.set_value(v);
             }
@@ -796,11 +795,10 @@ fn text(ctx: &Rc<Ctx>, body: &gtk::Box, e: &Entity) {
     let d: &'static str = if e.domain() == "text" { "text" } else { "input_text" };
     let entry = if e.attr_str("mode") == Some("password") { gtk::PasswordEntry::builder().show_peek_icon(true).hexpand(true).build().upcast::<gtk::Widget>() } else { gtk::Entry::builder().hexpand(true).build().upcast::<gtk::Widget>() };
     let editable = entry.clone().dynamic_cast::<gtk::Editable>().expect("editable");
-    if let Some(max) = e.attr_f64("max") {
-        if let Some(en) = entry.downcast_ref::<gtk::Entry>() {
+    if let Some(max) = e.attr_f64("max")
+        && let Some(en) = entry.downcast_ref::<gtk::Entry>() {
             en.set_max_length(max as i32);
         }
-    }
     let set = gtk::Button::builder().label(t("Save")).css_classes(["strong", "small"]).build();
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     row.append(&entry);
@@ -1165,11 +1163,10 @@ fn mode_toggle(ctx: &Rc<Ctx>, icon: &str, tip: &str, card: &gtk::Box) {
             let mut c = bar.first_child();
             let mut found = None;
             while let Some(w) = c {
-                if let Ok(t) = w.clone().downcast::<gtk::ToggleButton>() {
-                    if t.has_css_class("ha-mode-first") {
+                if let Ok(t) = w.clone().downcast::<gtk::ToggleButton>()
+                    && t.has_css_class("ha-mode-first") {
                         found = Some(t);
                     }
-                }
                 c = w.next_sibling();
             }
             found
