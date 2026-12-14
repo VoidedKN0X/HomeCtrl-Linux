@@ -69,6 +69,8 @@ pub struct RegEntry {
     pub hidden: bool,
     /// "config" or "diagnostic" entities stay off the dashboard.
     pub category: bool,
+    /// Decimals to show (the entity's display precision).
+    pub precision: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -476,6 +478,11 @@ impl Conn {
         rt::spawn_local(async move {
             me.load_registries().await;
             if let Ok(c) = me.call(json!({"type": "get_config"})).await {
+                // A server added with only an address gets Home Assistant's own name.
+                let name = c["location_name"].as_str().unwrap_or("").to_string();
+                if !name.is_empty() && servers::get(&me.server_id).is_some_and(|s| s.name.is_empty()) {
+                    servers::update(&me.server_id, |s| s.name = name);
+                }
                 me.config.replace(c);
                 emit(&me.server_id, &Change::Registry);
             }
@@ -550,7 +557,7 @@ impl Conn {
             for e in v["entities"].as_array().into_iter().flatten() {
                 reg.insert(
                     e["ei"].as_str().unwrap_or("").to_string(),
-                    RegEntry { name: e["en"].as_str().map(str::to_owned), area_id: e["ai"].as_str().map(str::to_owned), device_id: e["di"].as_str().map(str::to_owned), hidden: e["hb"].as_bool().unwrap_or(false), category: e.get("ec").is_some_and(|c| !c.is_null()) },
+                    RegEntry { name: e["en"].as_str().map(str::to_owned), area_id: e["ai"].as_str().map(str::to_owned), device_id: e["di"].as_str().map(str::to_owned), hidden: e["hb"].as_bool().unwrap_or(false), category: e.get("ec").is_some_and(|c| !c.is_null()), precision: e["dp"].as_u64() },
                 );
             }
         } else if let Ok(v) = self.call(json!({"type": "config/entity_registry/list"})).await {
@@ -563,6 +570,7 @@ impl Conn {
                         device_id: e["device_id"].as_str().map(str::to_owned),
                         hidden: !e["hidden_by"].is_null(),
                         category: !e["entity_category"].is_null(),
+                        precision: e["options"]["sensor"]["display_precision"].as_u64().or(e["options"]["sensor"]["suggested_display_precision"].as_u64()),
                     },
                 );
             }
@@ -678,16 +686,22 @@ impl Conn {
 
     // ------------------------------------------------------------ lookups
 
+    /// The entity, with its display precision as the attribute "display_precision" when set.
     pub fn entity(&self, id: &str) -> Option<Entity> {
-        self.entities.borrow().get(id).cloned()
+        let mut e = self.entities.borrow().get(id).cloned()?;
+        if let Some(p) = self.registry.borrow().get(id).and_then(|r| r.precision) {
+            e.attrs.insert("display_precision".into(), Value::from(p));
+        }
+        Some(e)
     }
 
     /// The name to show: the registry's, else friendly_name, else the object id.
     pub fn name(&self, id: &str) -> String {
-        if let Some(n) = self.registry.borrow().get(id).and_then(|r| r.name.clone()).filter(|n| !n.is_empty()) {
+        // friendly_name already joins the device's name and the entity's own, and follows renames.
+        if let Some(n) = self.entities.borrow().get(id).and_then(|e| e.attr_str("friendly_name").map(str::to_owned)).filter(|n| !n.is_empty()) {
             return n;
         }
-        if let Some(n) = self.entities.borrow().get(id).and_then(|e| e.attr_str("friendly_name").map(str::to_owned)) {
+        if let Some(n) = self.registry.borrow().get(id).and_then(|r| r.name.clone()).filter(|n| !n.is_empty()) {
             return n;
         }
         id.split('.').nth(1).unwrap_or(id).replace('_', " ")

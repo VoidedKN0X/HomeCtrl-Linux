@@ -70,7 +70,16 @@ fn main() -> gtk::glib::ExitCode {
             gtk::IconTheme::for_display(&d).add_resource_path("/com/vknxworks/HomeCtrl/icons");
         }
         gtk::Window::set_default_icon_name(APP_ICON);
-        let p = data::prefs::load();
+        let mut p = data::prefs::load();
+        // Testing hooks: HOMECTRL_THEME=light|dark|black and HOMECTRL_WALLPAPER=0 (HomeCtrl's own lime).
+        if test_mode() {
+            if let Ok(th) = std::env::var("HOMECTRL_THEME") {
+                p = data::prefs::update(|p| p.theme = th.to_uppercase());
+            }
+            if let Ok(w) = std::env::var("HOMECTRL_WALLPAPER") {
+                p = data::prefs::update(|p| p.wallpaper_colour = w != "0");
+            }
+        }
         theme::init("/com/vknxworks/HomeCtrl", p.theme_key(), p.wallpaper_colour, p.reduce_transparency);
         let quit = gio::SimpleAction::new("quit", None);
         let a = app.clone();

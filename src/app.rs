@@ -41,11 +41,29 @@ pub fn start(app: &adw::Application) {
     crate::notify::start(app);
 }
 
-/// Testing hook (test instances only): HOMECTRL_SEED="<address>|<long-lived token>" adds that
-/// server when none is set up yet, so screens can be checked on a device without typing.
+/// Testing hooks (test instances only): HOMECTRL_SEED="<address>|<long-lived token>" adds that
+/// server when none is set up yet, so screens can be checked on a device without typing;
+/// HOMECTRL_SEED_BACKGROUND=1 then turns on every background feature for it (notifications,
+/// the event type "homectrl_test", this phone as a notify target, battery sensors).
 fn seed_for_testing() {
     if !crate::test_mode() {
         return;
+    }
+    if std::env::var("HOMECTRL_SEED_BACKGROUND").is_ok() {
+        if let Some(s) = servers::active().filter(|s| !s.background()) {
+            let id = s.id.clone();
+            crate::rt::spawn_local(async move {
+                if crate::notify::ensure_registration(&id).await.is_ok() {
+                    servers::update(&id, |s| {
+                        s.notify_persistent = true;
+                        s.notify_events = vec!["homectrl_test".into()];
+                        s.notify_target = true;
+                        s.report_sensors = true;
+                    });
+                    background_changed();
+                }
+            });
+        }
     }
     let Ok(seed) = std::env::var("HOMECTRL_SEED") else { return };
     if !servers::is_empty() {

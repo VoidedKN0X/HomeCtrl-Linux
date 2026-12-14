@@ -164,8 +164,7 @@ pub fn open(win: &Window, existing: Option<&str>) {
     let token_g = widgets::Group::new(Some(t("Long-lived access token"))).with_footer(t("Make one in Home Assistant: your profile › Security › Long-lived access tokens."));
     let token = adw::PasswordEntryRow::builder().title(t("Access token")).build();
     token_g.add(&token);
-    token_g.root.set_margin_start(-16);
-    token_g.root.set_margin_end(-16);
+    token_g.root.add_css_class("flush-group");
     token_g.set_visible(false);
     let token_b = widgets::secondary_button(t("Use an access token instead"));
     actions.append(&token_b);

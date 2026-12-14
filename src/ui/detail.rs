@@ -220,7 +220,7 @@ fn light(ctx: &Rc<Ctx>, body: &gtk::Box, e: &Entity) {
         let c2 = ctx.clone();
         let s = slider(ctx, 0.0, 359.0, 1.0, &["hue"], move |v| c2.call("light", "turn_on", json!({"hs_color": [v.round(), 100]})));
         col.append(&s);
-        let swatches = gtk::Box::builder().spacing(8).halign(gtk::Align::Center).build();
+        let swatches = gtk::Box::builder().spacing(6).halign(gtk::Align::Center).build();
         for (name, hs, css) in [
             (t("Warm white"), None, "#FFD9A8"),
             (t("Red"), Some(0.0), "#FF3B30"),
@@ -434,12 +434,21 @@ fn climate(ctx: &Rc<Ctx>, body: &gtk::Box, e: &Entity) {
             now.set_label(&parts.join(" · "));
         });
     }
+    // Low and high in heat/cool mode, one target otherwise (only what the current mode uses).
     if sf & 2 != 0 {
-        body.append(&target_temp(ctx, t("Low"), "target_temp_low", "climate", Some(("target_temp_low", "target_temp_high"))));
-        body.append(&target_temp(ctx, t("High"), "target_temp_high", "climate", Some(("target_temp_low", "target_temp_high"))));
+        let lo = target_temp(ctx, t("Low"), "target_temp_low", "climate", Some(("target_temp_low", "target_temp_high")));
+        let hi = target_temp(ctx, t("High"), "target_temp_high", "climate", Some(("target_temp_low", "target_temp_high")));
+        body.append(&lo);
+        body.append(&hi);
+        ctx.on_update(move |e| {
+            lo.set_visible(e.attr("target_temp_low").is_number());
+            hi.set_visible(e.attr("target_temp_high").is_number());
+        });
     }
-    if sf & 1 != 0 || (sf & 2 == 0 && e.attr("temperature").is_number()) {
-        body.append(&target_temp(ctx, t("Target temperature"), "temperature", "climate", None));
+    if sf & 1 != 0 {
+        let one = target_temp(ctx, t("Target temperature"), "temperature", "climate", None);
+        body.append(&one);
+        ctx.on_update(move |e| one.set_visible(e.attr("temperature").is_number()));
     }
     let l = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
     l.append(&option_row(ctx, t("Mode"), "hvac_modes", "state", "climate", "set_hvac_mode", "hvac_mode", |s| model::hvac_text(s).to_string()));
@@ -773,8 +782,7 @@ fn weather(ctx: &Rc<Ctx>, body: &gtk::Box, e: &Entity) {
         });
     }
     let list = widgets::Group::new(Some(t("Forecast")));
-    list.root.set_margin_start(-16);
-    list.root.set_margin_end(-16);
+    list.root.add_css_class("flush-group");
     body.append(&list.root);
     list.add(&widgets::row(t("Loading…"), None, None));
     let sf = e.supported();
@@ -954,13 +962,12 @@ fn attr_value(v: &Value) -> String {
 
 fn attributes(ctx: &Rc<Ctx>, body: &gtk::Box) {
     let g = widgets::Group::new(Some(t("Attributes")));
-    g.root.set_margin_start(-16);
-    g.root.set_margin_end(-16);
+    g.root.add_css_class("flush-group");
     body.append(&g.root);
     let g2 = g.clone();
     ctx.on_update(move |e| {
         g2.clear();
-        let skip = ["friendly_name", "supported_features", "icon", "entity_picture", "supported_color_modes", "attribution", "access_token", "assumed_state", "restored", "editable", "id", "device_class", "unit_of_measurement", "state_class"];
+        let skip = ["friendly_name", "supported_features", "icon", "entity_picture", "supported_color_modes", "attribution", "access_token", "assumed_state", "restored", "editable", "id", "device_class", "unit_of_measurement", "state_class", "display_precision"];
         let mut keys: Vec<&String> = e.attrs.keys().filter(|k| !skip.contains(&k.as_str())).collect();
         keys.sort();
         for k in keys {
@@ -1037,7 +1044,8 @@ pub fn open(win: &Window, id: &str) {
                     icon.remove_css_class(cls);
                 }
             }
-            state.set_label(&model::state_text(e));
+            // A media player's title shows under its artwork; here its state.
+            state.set_label(&if e.domain() == "media_player" { model::media_state(e) } else { model::state_text(e) });
             let c = live::active();
             let area = c.as_ref().and_then(|c| c.area_of(&id)).and_then(|a| c.as_ref().and_then(|c| c.area_name(&a)));
             let mut parts = vec![];

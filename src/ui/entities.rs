@@ -161,7 +161,7 @@ pub fn tab(win: &Window, header: &adw::HeaderBar) -> gtk::Widget {
             let mut groups: Vec<(String, widgets::Group)> = vec![];
             for id in ids.iter().take(MAX_ROWS) {
                 let d = id.split('.').next().unwrap_or("");
-                let gname = if model::DOMAINS.contains(&d) { model::domain_name(d).to_string() } else { model::capitalise(d) };
+                let gname = if model::domain_name(d) != t("Other") { model::domain_name(d).to_string() } else { model::capitalise(d) };
                 if groups.last().is_none_or(|(n, _)| *n != gname) {
                     let g = widgets::Group::new(Some(&gname));
                     content.append(&g.root);

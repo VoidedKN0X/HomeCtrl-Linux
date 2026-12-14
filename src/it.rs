@@ -229,3 +229,38 @@ fn it_home_assistant() {
     }
     live::forget("it");
 }
+
+/// A server with a self-signed certificate: refused until its fingerprint is pinned, then the
+/// REST and WebSocket connections work; another certificate on the same address is refused.
+///   HOMECTRL_IT_TLS_URL=https://127.0.0.1:<port> HOMECTRL_IT_TOKEN=<token> cargo test it_tls
+#[test]
+fn it_tls_pinning() {
+    let (Some(url), Some(token)) = (env("HOMECTRL_IT_TLS_URL"), env("HOMECTRL_IT_TOKEN")) else {
+        eprintln!("skipped: HOMECTRL_IT_TLS_URL not set");
+        return;
+    };
+    let _ = crate::rt::rt();
+    let s = session(&url, &token);
+    let r = block({
+        let s = s.clone();
+        async move { s.connect().await }
+    });
+    assert!(matches!(r, Err(api::ApiError::UntrustedCertificate)), "{r:?}");
+    let u2 = url.clone();
+    let info = std::thread::spawn(move || api::tls::fetch_cert(&u2)).join().unwrap().expect("certificate");
+    eprintln!("certificate: {} {}", info.subject, api::tls::pretty(&info.sha256));
+    let mut srv = s.server();
+    srv.pins.insert(api::pin_key(&url::Url::parse(&url).unwrap()), info.sha256.clone());
+    let pinned = Arc::new(Session::new(srv.clone(), Some(Tokens { access_token: token.clone(), refresh_token: String::new(), expires_at: 0 }), false));
+    let p2 = pinned.clone();
+    let cfg = block(async move { ha::config(&p2).await }).expect("config over the pinned certificate");
+    assert!(cfg["version"].is_string());
+    let c = live::connect_unsaved("tls", pinned.clone());
+    assert!(pump_until(20, || c.loaded()), "WebSocket over the pinned certificate");
+    live::forget("tls");
+    // Another fingerprint: refused as changed.
+    srv.pins.insert(api::pin_key(&url::Url::parse(&url).unwrap()), "00".repeat(32));
+    let wrong = Arc::new(Session::new(srv, Some(Tokens { access_token: token, refresh_token: String::new(), expires_at: 0 }), false));
+    let r = block(async move { wrong.connect().await });
+    assert!(matches!(r, Err(api::ApiError::PinMismatch)), "{r:?}");
+}

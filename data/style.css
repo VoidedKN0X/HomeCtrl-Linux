@@ -77,7 +77,7 @@ scale highlight { border-radius: 4px; background: var(--accent-bg-color); }
 scale slider { min-width: 22px; min-height: 22px; background: #FFFFFF; border: 2px solid var(--accent-bg-color); box-shadow: none; }
 scale.big trough { min-height: 44px; border-radius: 16px; }
 scale.big highlight { border-radius: 16px; }
-scale.big slider { min-width: 6px; min-height: 30px; border-radius: 3px; border: none; margin: 0 -10px; background: var(--accent-fg-color); opacity: 0.4; }
+scale.big slider { min-width: 6px; min-height: 30px; border-radius: 3px; border: none; margin: 0; background: var(--accent-fg-color); opacity: 0.4; }
 scale.colortemp trough { background-image: linear-gradient(to right, #A6D1FF, #FFFFFF, #FFA757); }
 scale.colortemp highlight { background: transparent; }
 scale.hue trough { background-image: linear-gradient(to right, #FF0000, #FFFF00, #00FF00, #00FFFF, #0000FF, #FF00FF, #FF0000); }
@@ -141,7 +141,7 @@ button.ctrl-tab.selected { background: var(--ctrl-tab-fill); color: var(--ctrl-t
 .chart { min-height: 160px; }
 .small-chart { min-height: 60px; }
 .target-temp { font-size: 48px; font-weight: 700; letter-spacing: -0.04em; font-feature-settings: "tnum"; }
-.color-swatch { min-width: 36px; min-height: 36px; border-radius: 999px; padding: 0; border: 2px solid var(--ctrl-highest); }
+.color-swatch { min-width: 30px; min-height: 30px; border-radius: 999px; padding: 0; border: 2px solid var(--ctrl-highest); }
 
 /* Banners */
 .banner { padding: 12px 16px; border-radius: 22px; margin: 6px 16px; }
@@ -179,3 +179,8 @@ dialog.alert .dialog-contents, dialog > .dialog-contents { border-radius: 30px; 
 sheet, dialog.bottom-sheet sheet { border-top-left-radius: 26px; border-top-right-radius: 26px; }
 popover > contents { border-radius: 16px; box-shadow: none; border: 1px solid var(--ctrl-surface); }
 toast { border-radius: 999px; }
+
+/* Groups inside a sheet or a padded column: no extra side margins. */
+.flush-group list.group-body { margin: 0; }
+.flush-group .group-title { margin-left: 16px; margin-right: 16px; }
+.flush-group .group-footer { margin-left: 16px; margin-right: 16px; }

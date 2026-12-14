@@ -48,6 +48,18 @@ pub fn domain_name(d: &str) -> &'static str {
         "sun" => t("Sun"),
         "update" => t("Updates"),
         "event" => t("Events"),
+        "air_quality" => t("Air quality"),
+        "calendar" => t("Calendars"),
+        "remote" => t("Remotes"),
+        "todo" => t("To-do lists"),
+        "zone" => t("Zones"),
+        "image" | "image_processing" => t("Images"),
+        "date" | "time" | "datetime" => t("Dates and times"),
+        "tts" => t("Text to speech"),
+        "stt" => t("Speech to text"),
+        "conversation" => t("Conversation agents"),
+        "notify" => t("Notify services"),
+        "group" => t("Groups"),
         _ => t("Other"),
     }
 }
@@ -213,6 +225,21 @@ pub fn quick_action(e: &Entity) -> (String, &'static str) {
     };
     let s = if e.domain() == "valve" { if is_on(e) { "close_valve" } else { "open_valve" } } else { s };
     (d, s)
+}
+
+/// A media player's state in words, without what's playing.
+pub fn media_state(e: &Entity) -> String {
+    match e.state.as_str() {
+        "playing" => t("Playing").into(),
+        "paused" => t("Paused").into(),
+        "idle" => t("Idle").into(),
+        "standby" => t("Standby").into(),
+        "buffering" => t("Buffering").into(),
+        "on" => t("On").into(),
+        "off" => t("Off").into(),
+        "unavailable" => t("Unavailable").into(),
+        _ => t("Unknown").into(),
+    }
 }
 
 /// The state in words.
@@ -475,6 +502,13 @@ pub fn number_with_unit(e: &Entity) -> String {
     let unit = e.attr_str("unit_of_measurement").unwrap_or("");
     match e.state.parse::<f64>() {
         Ok(v) if e.state.chars().any(|c| c.is_ascii_digit()) => {
+            if let Some(p) = e.attr("display_precision").as_u64() {
+                let mut s = format!("{v:.*}", p as usize);
+                if crate::i18n::language() != "en" {
+                    s = s.replace('.', ",");
+                }
+                return if unit.is_empty() { s } else if unit == "%" { format!("{s} %") } else { format!("{s} {unit}") };
+            }
             if unit.is_empty() {
                 trim_num(v)
             } else if unit == "%" {

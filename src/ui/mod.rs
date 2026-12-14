@@ -48,7 +48,8 @@ pub fn open_target(win: &Window, target: &str) {
         ("logbook", Some(id)) => logbook::open_for(win, id),
         ("assist", Some(q)) => {
             win.select_tab("assist");
-            let q = q.to_string();
+            // homectrl://assist/turn+on+the+light (spaces as + or %20).
+            let q = url::form_urlencoded::parse(format!("q={q}").as_bytes()).next().map(|(_, v)| v.to_string()).unwrap_or_default();
             when_loaded(move || assist::ask(&q));
         }
         ("notifications", s) => notifications::open(win, s),
