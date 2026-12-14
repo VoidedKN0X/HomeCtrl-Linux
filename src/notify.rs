@@ -31,6 +31,8 @@ thread_local! {
     static BATTERY: RefCell<Option<(gio::DBusProxy, sensors::Battery, i64)>> = const { RefCell::new(None) };
     static SEEN: RefCell<Option<HashMap<String, HashSet<String>>>> = const { RefCell::new(None) };
     static LISTENING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// What this process put on screen (a test instance takes it all away when it stops).
+    static POSTED: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
 }
 
 fn app() -> Option<adw::Application> {
@@ -88,12 +90,14 @@ fn send(p: &Post) {
         }
     }
     app.send_notification(Some(&p.id), &n);
+    POSTED.with(|x| x.borrow_mut().insert(p.id.clone()));
 }
 
 fn withdraw(id: &str) {
     if let Some(app) = app() {
         app.withdraw_notification(id);
     }
+    POSTED.with(|x| x.borrow_mut().remove(id));
 }
 
 // ---------------------------------------------------------------- persistent notifications
@@ -425,6 +429,14 @@ pub fn apply() {
 /// Called once at start-up.
 pub fn start(app: &adw::Application) {
     APP.with(|a| a.replace(Some(app.clone())));
+    if crate::test_mode() {
+        // A test instance leaves nothing behind: when it quits (app.quit), its notifications go.
+        app.connect_shutdown(|app| {
+            for id in POSTED.with(|x| x.take()) {
+                app.withdraw_notification(&id);
+            }
+        });
+    }
     if !LISTENING.with(|l| l.replace(true)) {
         live::on_connected(on_connected);
         live::listen(|sid, ch| {

@@ -96,11 +96,14 @@ Translations: `python3 -I scripts/i18n.py table . <Android res dir>` builds `dat
 from the Ctrl series' Android strings and `data/i18n/manual-*.json`.
 
 Testing: `HOMECTRL_TEST=1` runs a separate instance (its own app id `com.vknxworks.HomeCtrl.Test`,
-settings folder and keyring items). With it, `HOMECTRL_SEED="<address>|<token>"` adds a server,
+settings folder and keyring items, no autostart entry unless `HOMECTRL_TEST_AUTOSTART=1`). With it:
+`HOMECTRL_SEED="<address>|<token>"` adds a server, `HOMECTRL_SEED_BACKGROUND=1` turns on every
+background feature for it, `HOMECTRL_THEME=light|dark|black` and `HOMECTRL_WALLPAPER=0` set the look,
 `HOMECTRL_TAB=home|entities|assist|logbook` opens a tab, `HOMECTRL_PAGE=you|settings|server|favourites|
-notifications|entity/<id>|camera/<id>|logbook/<id>|assist/<question>|add-server` opens a screen
-(several with commas), `HOMECTRL_SCROLL=<px>` scrolls it, `HOMECTRL_DEBUG=1` logs. Integration tests
-run against a local Home Assistant Core: see `src/it.rs`.
+notifications|entity/<id>|camera/<id>|logbook/<id>|quick/<id>|assist/<question>|add-server|app-lock`
+opens a screen (several with commas; the same targets work with `homectrl --open <target>` and
+`homectrl://<target>`), `HOMECTRL_SCROLL=<px>` scrolls it, `HOMECTRL_DEBUG=1` logs (never secrets).
+Integration tests run against a local Home Assistant Core (`src/it.rs`).
 
 ## Licence
 

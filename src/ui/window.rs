@@ -52,6 +52,7 @@ impl Window {
             }
         });
         win.connect_is_active_notify(|w| {
+            crate::debug(if w.is_active() { "window: focused" } else { "window: not focused" });
             if w.is_active() {
                 crate::ui::lock::on_foreground();
             } else {

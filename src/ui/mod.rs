@@ -23,7 +23,7 @@ use window::Window;
 
 /// Opens what a notification, a desktop action, a homectrl:// link or HOMECTRL_PAGE points at: a tab
 /// ("home", "entities", "assist", "logbook"), "entity/<id>", "camera/<id>", "logbook/<id>",
-/// "notifications[/<server>]", "you", "settings", "server[/<id>]", "favourites", "signin", "add-server",
+/// "quick/<id>", "notifications[/<server>]", "you", "settings", "server[/<id>]", "favourites", "signin", "add-server",
 /// "search", "app-lock", "assist/<question>".
 pub fn open_target(win: &Window, target: &str) {
     if crate::data::lock::enabled() && !crate::data::lock::is_open() {
@@ -45,6 +45,15 @@ pub fn open_target(win: &Window, target: &str) {
             when_loaded(move || detail::open(&w, &id));
         }
         ("camera", Some(id)) => camera::open(win, id),
+        // What a tap on the entity's icon does (desktop actions, links, testing).
+        ("quick", Some(id)) => {
+            let (w, id) = (win.clone(), id.to_string());
+            when_loaded(move || {
+                if let Some(e) = crate::live::active().and_then(|c| c.entity(&id)) {
+                    tile::quick(&w, &e);
+                }
+            });
+        }
         ("logbook", Some(id)) => logbook::open_for(win, id),
         ("assist", Some(q)) => {
             win.select_tab("assist");

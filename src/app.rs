@@ -37,7 +37,7 @@ pub fn haptic(event: &'static str) {
 
 /// Called once at start-up.
 pub fn start(app: &adw::Application) {
-    seed_for_testing();
+    seed_for_testing(app);
     crate::notify::start(app);
 }
 
@@ -45,14 +45,17 @@ pub fn start(app: &adw::Application) {
 /// server when none is set up yet, so screens can be checked on a device without typing;
 /// HOMECTRL_SEED_BACKGROUND=1 then turns on every background feature for it (notifications,
 /// the event type "homectrl_test", this phone as a notify target, battery sensors).
-fn seed_for_testing() {
+fn seed_for_testing(app: &adw::Application) {
     if !crate::test_mode() {
         return;
     }
     if std::env::var("HOMECTRL_SEED_BACKGROUND").is_ok() {
         if let Some(s) = servers::active().filter(|s| !s.background()) {
             let id = s.id.clone();
+            // Kept running while it registers (a --background start has no window).
+            let hold = app.hold();
             crate::rt::spawn_local(async move {
+                let _hold = hold;
                 if crate::notify::ensure_registration(&id).await.is_ok() {
                     servers::update(&id, |s| {
                         s.notify_persistent = true;
