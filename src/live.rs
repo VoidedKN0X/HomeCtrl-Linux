@@ -93,6 +93,8 @@ pub struct RegEntry {
     pub icon: Option<String>,
     /// The integration ("mobile_app", "hue").
     pub platform: Option<String>,
+    /// The integration's name for what it is ("print_progress"), whatever the entity is called.
+    pub translation_key: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -228,6 +230,8 @@ pub struct Conn {
     pub floors: RefCell<Vec<Floor>>,
     /// device id → (name, area id)
     pub devices: RefCell<HashMap<String, (String, Option<String>)>>,
+    /// Each device as Home Assistant has it (model, manufacturer, via_device_id, …).
+    pub device_info: RefCell<HashMap<String, Value>>,
     pub registry: RefCell<HashMap<String, RegEntry>>,
     pub config: RefCell<Value>,
     /// Persistent notifications by id.
@@ -276,6 +280,7 @@ impl Conn {
             areas: RefCell::new(vec![]),
             floors: RefCell::new(vec![]),
             devices: RefCell::new(HashMap::new()),
+            device_info: RefCell::new(HashMap::new()),
             registry: RefCell::new(HashMap::new()),
             config: RefCell::new(Value::Null),
             notifications: RefCell::new(BTreeMap::new()),
@@ -605,11 +610,14 @@ impl Conn {
         }
         if let Ok(v) = self.call(json!({"type": "config/device_registry/list"})).await {
             let mut map = HashMap::new();
+            let mut info = HashMap::new();
             for d in v.as_array().into_iter().flatten() {
                 let name = d["name_by_user"].as_str().or(d["name"].as_str()).unwrap_or("").to_string();
                 map.insert(d["id"].as_str().unwrap_or("").to_string(), (name, d["area_id"].as_str().map(str::to_owned)));
+                info.insert(d["id"].as_str().unwrap_or("").to_string(), json!({"model": d["model"], "manufacturer": d["manufacturer"], "via_device_id": d["via_device_id"], "name": d["name"], "name_by_user": d["name_by_user"], "disabled_by": d["disabled_by"]}));
             }
             self.devices.replace(map);
+            self.device_info.replace(info);
         }
         // The compact list made for dashboards; the full one on older servers.
         let mut reg = HashMap::new();
@@ -617,7 +625,7 @@ impl Conn {
             for e in v["entities"].as_array().into_iter().flatten() {
                 reg.insert(
                     e["ei"].as_str().unwrap_or("").to_string(),
-                    RegEntry { name: e["en"].as_str().map(str::to_owned), area_id: e["ai"].as_str().map(str::to_owned), device_id: e["di"].as_str().map(str::to_owned), hidden: e["hb"].as_bool().unwrap_or(false), category: e.get("ec").is_some_and(|c| !c.is_null()), precision: e["dp"].as_u64(), icon: e["ic"].as_str().map(str::to_owned), platform: e["pl"].as_str().map(str::to_owned) },
+                    RegEntry { name: e["en"].as_str().map(str::to_owned), area_id: e["ai"].as_str().map(str::to_owned), device_id: e["di"].as_str().map(str::to_owned), hidden: e["hb"].as_bool().unwrap_or(false), category: e.get("ec").is_some_and(|c| !c.is_null()), precision: e["dp"].as_u64(), icon: e["ic"].as_str().map(str::to_owned), platform: e["pl"].as_str().map(str::to_owned), translation_key: e["tk"].as_str().map(str::to_owned) },
                 );
             }
         } else if let Ok(v) = self.call(json!({"type": "config/entity_registry/list"})).await {
@@ -634,6 +642,7 @@ impl Conn {
                         precision: e["options"]["sensor"]["display_precision"].as_u64().or(e["options"]["sensor"]["suggested_display_precision"].as_u64()),
                         icon: e["icon"].as_str().or(e["original_icon"].as_str()).map(str::to_owned),
                         platform: e["platform"].as_str().map(str::to_owned),
+                        translation_key: e["translation_key"].as_str().map(str::to_owned),
                     },
                 );
             }

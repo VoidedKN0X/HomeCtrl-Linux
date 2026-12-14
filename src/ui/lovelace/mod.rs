@@ -9,6 +9,7 @@
 pub mod action;
 pub mod cards;
 pub mod cond;
+pub mod custom;
 pub mod fit;
 pub mod look;
 pub mod markdown;

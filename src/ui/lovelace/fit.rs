@@ -19,8 +19,8 @@ mod imp {
     pub struct Fit {
         /// A fixed height in px (0: the child's own).
         pub fixed: Cell<i32>,
-        /// As tall as it's wide.
-        pub square: Cell<bool>,
+        /// Height as a share of the width (1: square), 0: the child's own.
+        pub ratio: Cell<f64>,
     }
 
     #[glib::object_subclass]
@@ -61,8 +61,8 @@ mod imp {
             let cmin_w = c.measure(gtk::Orientation::Horizontal, -1).0;
             // Without a width: the height at the smallest width (GTK's height-for-width contract).
             let w = if for_size < 0 { cmin_w } else { for_size.max(cmin_w) };
-            if self.square.get() {
-                let side = if for_size < 0 { w } else { for_size };
+            if self.ratio.get() > 0.0 {
+                let side = ((if for_size < 0 { w } else { for_size }) as f64 * self.ratio.get()).round() as i32;
                 return (side, side, -1, -1);
             }
             let (min, nat, _, _) = c.measure(o, w);
@@ -307,9 +307,26 @@ impl Fit {
     pub fn new(child: &impl IsA<gtk::Widget>, fixed: i32, square: bool) -> Self {
         let f: Self = glib::Object::new();
         f.imp().fixed.set(fixed);
-        f.imp().square.set(square);
+        f.imp().ratio.set(if square { 1.0 } else { 0.0 });
         child.set_parent(&f);
         f
+    }
+}
+
+impl Fit {
+    /// Holds `child` at a height of `ratio` times its width (a picture's shape).
+    pub fn aspect(child: &impl IsA<gtk::Widget>, ratio: f64) -> Self {
+        let f = Self::new(child, 0, false);
+        f.imp().ratio.set(ratio);
+        f
+    }
+
+    /// A new shape (the picture it holds turned out to be another).
+    pub fn set_ratio(&self, ratio: f64) {
+        if (self.imp().ratio.get() - ratio).abs() > 1e-4 {
+            self.imp().ratio.set(ratio);
+            self.queue_resize();
+        }
     }
 }
 

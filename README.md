@@ -65,7 +65,33 @@ Phosh), in Rust with GTK4 and libadwaita. Part of the Ctrl series by VKNXWorks, 
     with the Material Design Icons it uses) and **state colours**, names from the card or the entity,
     and taps as configured: tap, hold and double tap with toggle, more info, perform action,
     navigate (also to Home Assistant's other pages), open a link, Assist, none, and confirmations
-  - cards HomeCtrl can't draw (custom cards, maps) become a tidy card with the entities they use
+  - **custom cards** HomeCtrl draws itself, with their options, defaults and taps (also inside
+    stacks, grids and sections):
+    - the **Bambu Lab cards** of ha-bambulab (`ha-bambulab-print_status-card` in its graphic,
+      simple and minimal styles: the printer with progress, time left, end time, nozzle, bed and
+      chamber temperatures, fans, the light, the door, humidity, the stage and the print's cover
+      image laid over it; `print_control-card` with the speed, pause, resume and stop (asking
+      first) and skip objects; `ams-card`, `ams-graphic-card` and `ams-gauge-card` with every
+      tray's colour, type or name, remaining filament, the active tray, humidity and temperature;
+      `spool-card`, `error-card` with the HMS and print errors, `skip_objects-card` and
+      `filament-inventory-card`), finding the printer's and AMS's entities by device like the cards
+    - the **Chromecast with Google TV remote** (`ccwgtv-remote-card`): the remote's d-pad, back,
+      Assistant, home, mute, YouTube, Netflix, power, input and volume buttons, at its `scale`,
+      calling the services you mapped to them
+    - the **universal / Android TV remote** (`android-tv-card`, `universal-remote-card`): `rows`
+      and columns of buttons, d-pad, circle pad, touchpad (swipe and tap), volume slider and
+      buttons, number pads and app shortcuts, for the card's platforms (Android TV by default),
+      with `custom_actions`, `remote_id`, `media_player_id`, `keyboard_id`, typing and search on
+      the TV, hold to repeat and haptic feedback
+    - the **vacuum map card** (`xiaomi-vacuum-map-card`, with the templates of its vacuum
+      platforms, Tasshack's Dreame integration included): the map camera's picture, kept fresh,
+      with its calibration; rooms tapped on the map (also from a Dreame map's rooms), zones drawn
+      with a finger, a point to go to or clean, predefined zones, points and paths; repeats and the
+      run button calling the platform's service; the start, pause, stop, return, locate, fan speed
+      and the platform's menus (water volume, mop humidity, cleaning mode), and the status,
+      battery and attribute tiles
+  - other cards HomeCtrl can't draw (other custom cards, maps) become a tidy card with the entities
+    they use
   - **live**: states as they change, and a dashboard changed in Home Assistant is fetched again; the
     last dashboards are kept per server, so they show at once, also offline
 - **History**: graphs of the entities you pick, from an hour to 7 days
@@ -167,7 +193,10 @@ drawer, `HOMECTRL_DRAWER=1` opens the drawer, `HOMECTRL_SIZE=360x780` sets the w
 notifications|entity/<id>|camera/<id>|logbook/<id>|quick/<id>|assist/<question>|add-server|app-lock|
 dashboards|dashboard/<url_path>[/<view>]|dashboard/home/<view>|dashboard/#entities`
 opens a screen (several with commas; the same targets work with `homectrl --open <target>` and
-`homectrl://<target>`), `HOMECTRL_SCROLL=<px>` scrolls it, `HOMECTRL_DEBUG=1` logs (never secrets).
+`homectrl://<target>`), `HOMECTRL_SCROLL=<px>` scrolls it, `HOMECTRL_DEBUG=1` logs (never secrets),
+`HOMECTRL_SHOT=<prefix>` renders the window to `<prefix>-0.png`, … (`HOMECTRL_SHOT_PAGES` screens scrolled, after
+`HOMECTRL_SHOT_AT` ms), lists anything wider than the window and quits (for checks on a PC, e.g. on GTK's
+broadway backend).
 Integration tests run against a local Home Assistant Core (`src/it.rs`); `it_dashboards` expects
 test dashboards `test-sections`, `test-masonry` and `admin-only` (made with `lovelace/config/save`),
 a YAML dashboard `yaml-test`, a sidebar order in the user's frontend data, and runs with
@@ -179,6 +208,14 @@ bundled (Pictogrammers, Apache-2.0) from `@mdi/js`.
 GPL-3.0-only, like the other Ctrl apps. The bundled Material Design Icons (data/mdi.tsv) are
 Pictogrammers' work under the Apache License 2.0.
 
+The custom cards are native reimplementations of the work of their authors, whose designs, options
+and behaviour they follow: the Bambu Lab cards by Greg Hesp and contributors
+(greghesp/ha-bambulab-cards, ISC; shipped with ha-bambulab, MIT), the Chromecast with Google TV remote card by schilea
+(schilea/ccwgtv-remote-card, MIT), the universal remote card by Nerwyn (Nerwyn/android-tv-card,
+Apache-2.0) and the vacuum map card by Piotr Machowski
+(PiotrMachowski/lovelace-xiaomi-vacuum-map-card, MIT), whose vacuum platform templates are bundled
+in data/vacuum-platforms.json (MIT, Copyright (c) 2021 Piotr Machowski).
+
 ## Not possible on Phosh
 
 There is no Android, so the companion app's Android-only parts don't exist here: no home-screen
@@ -187,7 +224,9 @@ enter/leave (postmarketOS phones have no shared location service HomeCtrl could 
 background), and no sensors Android has but Linux doesn't expose (steps, activity, next alarm, Do not
 disturb); notification commands meant for Android phones (`command_*`, `request_location_update`) are
 ignored. There is no web view: your dashboards are drawn natively, but **custom cards** (JavaScript
-add-ons to Home Assistant's web interface, such as Mushroom or button-card) and **web content**
+add-ons to Home Assistant's web interface, such as Mushroom or button-card) other than the ones listed
+above (whose `card_mod` styles, editors and the Bambu Lab cards' printer photos, popups for
+changing filament and print history aren't there either; the printer is drawn instead) and **web content**
 (iframe and webpage cards, which open in the browser instead) aren't rendered, **maps** aren't drawn
 (their people and places are listed), dashboard **themes** and card-mod styles aren't applied, a few
 newer card types show as a list of their entities and newer tile features are left out (the details

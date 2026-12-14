@@ -476,3 +476,76 @@ button.ha-swatch { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--window-f
 /* Inside dashboards Home Assistant uses its UI font everywhere: no mono secondary texts. */
 .ha-view .meta, .ha-view .tile-state, .ha-view .card-note, .ha-view .ha-row-section, .ha-view .attr-key, .ha-view .numeric, .ha-view .sheet-sub { font-family: inherit; letter-spacing: 0; }
 .ha-tile .ha-feature scale.ha-slider { padding: 0; margin: 0; min-height: 42px; }
+
+/* Custom cards: Bambu Lab (ha-bambulab-cards) */
+.bambu-card { padding: 12px; }
+.bambu-chip { padding: 2px 7px; border-radius: 8px; background: rgba(0, 0, 0, 0.55); color: #FFFFFF; font-size: 13px; font-weight: 500; }
+.bambu-chip image { color: #FFFFFF; }
+.bambu-chip.hot { background: rgba(255, 100, 0, 0.35); box-shadow: 0 0 14px rgba(255, 100, 0, 0.55); }
+.bambu-chip.cool { background: rgba(40, 80, 255, 0.35); box-shadow: 0 0 14px rgba(40, 80, 255, 0.5); }
+.bambu-chip.lit, .bambu-chip.lit image { color: #FFA500; background: rgba(255, 165, 0, 0.25); box-shadow: 0 0 14px rgba(255, 165, 0, 0.5); }
+.bambu-chip.power-on image { color: #4CAF50; }
+.bambu-chip.power-off image { color: #F44336; }
+.bambu-spool { padding: 3px; border-radius: 11px; border: 2px solid transparent; }
+.bambu-spool.active, .bambu-gauge.active { border-color: var(--accent-bg-color); box-shadow: 0 0 10px color-mix(in srgb, var(--accent-bg-color) 45%, transparent); }
+.bambu-gauge { padding: 4px; border-radius: 14px; border: 2px solid transparent; }
+.bambu-tray-label { padding: 6px 4px; border-radius: 8px; background: var(--ctrl-raised); font-size: 12px; font-weight: 500; }
+.bambu-tray-label.plain { background: none; padding: 0; color: var(--ctrl-muted); }
+.bambu-info { margin: 0 2px 8px 2px; }
+.bambu-info-value { font-size: 14px; }
+.bambu-ams-body { padding: 10px 8px; border-radius: 16px; background: var(--ctrl-raised); }
+.bambu-buttons { margin-top: 8px; }
+.bambu-button { min-height: 42px; border-radius: 21px; padding: 0 10px; background: var(--ctrl-raised); }
+.bambu-button.accent { background: var(--accent-bg-color); color: var(--accent-fg-color); }
+.bambu-button.danger { background: #F44336; color: #FFFFFF; }
+.bambu-button.lit { background: #FFA500; color: #000000; }
+.bambu-button:disabled { background: var(--ctrl-raised); color: var(--ctrl-muted); opacity: 0.6; }
+.bambu-speed { padding: 0 4px; }
+.bambu-ok { padding: 12px; border-radius: 12px; background: color-mix(in srgb, #4CAF50 16%, transparent); }
+.bambu-ok image { color: #4CAF50; }
+.bambu-error { padding: 10px 12px; border-radius: 12px; border-left: 4px solid #2196F3; background: color-mix(in srgb, #2196F3 12%, transparent); }
+.bambu-error.error { border-left-color: #F44336; background: color-mix(in srgb, #F44336 12%, transparent); }
+.bambu-error.warning { border-left-color: #FF9800; background: color-mix(in srgb, #FF9800 12%, transparent); }
+.bambu-progress trough, .bambu-progress progress { min-height: 6px; border-radius: 3px; }
+.bambu-progress progress { background: #4CAF50; }
+.bambu-side { padding: 8px; border-radius: 12px; background: var(--ctrl-raised); }
+.bambu-side-value { font-size: 18px; font-weight: 600; }
+.bambu-cover { border-radius: 12px; }
+
+/* Custom cards: TV remotes (ccwgtv-remote-card, android-tv-card) */
+.ccw-card { padding: 4px 0; }
+.ccw-title { padding: 5px 10px; border-radius: 10px; background: var(--ctrl-raised); font-size: 14px; }
+.ccw-button { padding: 0; min-width: 0; min-height: 0; border-radius: 999px; background: #DDDDDD; color: #222222; box-shadow: none; }
+.ccw-button.dpad { background: transparent; color: #333333; }
+.ccw-button.assistant { background: #555555; color: #FFFFFF; }
+.ccw-button.vol-left { border-radius: 999px 0 0 999px; }
+.ccw-button.vol-right { border-radius: 0 999px 999px 0; }
+.ccw-button:active { background: var(--accent-bg-color); color: var(--accent-fg-color); }
+.ccw-button.unmapped { opacity: 0.55; }
+.ccw-remote.dark .ccw-button { background: #3A3B40; color: #EEEEEE; }
+.ccw-remote.dark .ccw-button.dpad { background: transparent; }
+.ccw-remote.dark .ccw-button.assistant { background: #8A8B90; color: #000000; }
+.remote-card { padding: 12px; }
+.remote-row, .remote-column { margin: 4px 0; }
+.remote-button { min-width: 48px; min-height: 48px; border-radius: 999px; color: var(--window-fg-color); }
+.remote-button:active { background: color-mix(in srgb, var(--window-fg-color) 14%, transparent); }
+.remote-button.centre { background: color-mix(in srgb, var(--window-fg-color) 75%, transparent); min-width: 56px; min-height: 56px; }
+.remote-button.colour-red { background: #F44336; } .remote-button.colour-green { background: #4CAF50; }
+.remote-button.colour-yellow { background: #FFEB3B; } .remote-button.colour-blue { background: #2196F3; }
+.remote-touchpad { border-radius: 24px; background: var(--ctrl-raised); }
+.remote-touchpad:active { background: color-mix(in srgb, var(--ctrl-raised) 85%, var(--window-fg-color)); }
+.remote-circlepad { border-radius: 999px; background: var(--ctrl-raised); }
+
+/* Custom cards: vacuum map (xiaomi-vacuum-map-card) */
+.vacuum-map-card { padding: 12px; }
+.vacuum-map { border-radius: 12px; }
+.vacuum-room-label { padding: 2px 6px; border-radius: 10px; background: rgba(0, 0, 0, 0.5); color: #FFFFFF; }
+.vacuum-room-label.picked { background: var(--accent-bg-color); color: var(--accent-fg-color); }
+.vacuum-controls { margin-top: 10px; }
+.vacuum-mode { min-height: 44px; border-radius: 22px; padding: 0 14px; background: var(--ctrl-raised); }
+.vacuum-repeats { min-height: 44px; min-width: 52px; border-radius: 22px; background: var(--ctrl-raised); }
+.vacuum-run { min-height: 44px; min-width: 56px; border-radius: 22px; background: var(--accent-bg-color); color: var(--accent-fg-color); }
+.vacuum-icons { margin-top: 8px; padding: 2px; border-radius: 24px; background: var(--ctrl-raised); }
+.vacuum-icon { min-height: 44px; border-radius: 22px; }
+.vacuum-tiles { margin-top: 8px; }
+.vacuum-tile { padding: 8px 10px; border-radius: 14px; background: var(--ctrl-raised); min-width: 96px; }

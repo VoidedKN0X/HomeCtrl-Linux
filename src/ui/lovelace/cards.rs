@@ -27,7 +27,7 @@ use crate::ui::widgets;
 // ---------------------------------------------------------------- helpers
 
 /// The entity of a card or row: `"light.x"` or `{entity: "light.x"}`.
-fn ent(v: &Value) -> Option<String> {
+pub(crate) fn ent(v: &Value) -> Option<String> {
     match v {
         Value::String(s) if s.contains('.') => Some(s.clone()),
         Value::Object(o) => o.get("entity").and_then(|e| e.as_str()).filter(|s| s.contains('.')).map(str::to_owned),
@@ -35,26 +35,26 @@ fn ent(v: &Value) -> Option<String> {
     }
 }
 
-fn entity(id: &str) -> Option<Entity> {
+pub(crate) fn entity(id: &str) -> Option<Entity> {
     live::active().and_then(|c| c.entity(id))
 }
 
 /// The name to show: the card's, else the entity's.
-fn name_of(cfg: &Value, id: &str) -> String {
+pub(crate) fn name_of(cfg: &Value, id: &str) -> String {
     match cfg["name"].as_str() {
         Some(n) => n.to_string(),
         None => live::active().map(|c| c.name(id)).unwrap_or_else(|| id.to_string()),
     }
 }
 
-fn icon_of(e: &Entity, cfg: &Value) -> &'static str {
+pub(crate) fn icon_of(e: &Entity, cfg: &Value) -> &'static str {
     match live::active() {
         Some(c) => look::entity_icon(&c, e, cfg["icon"].as_str()),
         None => cfg["icon"].as_str().and_then(look::mdi).unwrap_or_else(|| model::icon(e)),
     }
 }
 
-fn label(text: &str, classes: &[&str]) -> gtk::Label {
+pub(crate) fn label(text: &str, classes: &[&str]) -> gtk::Label {
     let l = gtk::Label::builder().label(text).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build();
     for c in classes {
         l.add_css_class(c);
@@ -63,14 +63,14 @@ fn label(text: &str, classes: &[&str]) -> gtk::Label {
 }
 
 /// A card: the Ctrl surface with rounded corners.
-fn frame() -> gtk::Box {
+pub(crate) fn frame() -> gtk::Box {
     let b = gtk::Box::new(gtk::Orientation::Vertical, 10);
     b.add_css_class("ha-card");
     b
 }
 
 /// A card with its title (when it has one).
-fn titled(cfg: &Value) -> gtk::Box {
+pub(crate) fn titled(cfg: &Value) -> gtk::Box {
     let b = frame();
     if let Some(title) = cfg["title"].as_str().filter(|s| !s.is_empty()) {
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
@@ -107,7 +107,7 @@ fn state_of(e: &Entity, cfg: &Value) -> String {
 }
 
 /// What a tile or row shows under the name (`state_content`: state, last-changed, attributes).
-fn state_content(e: &Entity, cfg: &Value) -> String {
+pub(crate) fn state_content(e: &Entity, cfg: &Value) -> String {
     let items: Vec<String> = match &cfg["state_content"] {
         Value::String(s) => vec![s.clone()],
         Value::Array(a) => a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect(),
@@ -147,7 +147,7 @@ fn state_only(e: &Entity) -> String {
 }
 
 /// The colour class for an entity's icon: the card's colour while it's active, else its state colour.
-fn colour(e: &Entity, cfg: &Value) -> Option<&'static str> {
+pub(crate) fn colour(e: &Entity, cfg: &Value) -> Option<&'static str> {
     let sc = look::state_colour(e)?;
     match cfg["color"].as_str() {
         Some(c) if !c.is_empty() && c != "state" => look::named(c).or(Some(sc)),
@@ -156,7 +156,7 @@ fn colour(e: &Entity, cfg: &Value) -> Option<&'static str> {
 }
 
 /// A note in a card (dimmed, wrapping).
-fn note(text: &str) -> gtk::Label {
+pub(crate) fn note(text: &str) -> gtk::Label {
     widgets::label(text, &["dim-label", "card-note"])
 }
 
@@ -240,7 +240,7 @@ fn recently(touched: &Cell<i64>) -> bool {
     glib::monotonic_time() - touched.get() < 2_000_000
 }
 
-fn call(ctx: &Rc<Ctx>, id: &str, domain: &str, service: &str, data: Value) {
+pub(crate) fn call(ctx: &Rc<Ctx>, id: &str, domain: &str, service: &str, data: Value) {
     if let Some(e) = entity(id) {
         crate::ui::tile::act(&ctx.win, &e, domain, service, data);
     }
@@ -677,6 +677,7 @@ pub fn card(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
         "iframe" | "webpage" => web_card(ctx, cfg),
         "home-summary" | "repairs" | "updates" => summary_card(ctx, cfg),
         "empty-state" => empty_state(ctx, cfg),
+        k if k.starts_with("custom:") && super::custom::known(cfg) => super::custom::card(ctx, cfg).unwrap_or_else(|| placeholder(ctx, cfg)),
         _ => placeholder(ctx, cfg),
     }
 }
@@ -1085,7 +1086,7 @@ fn row(ctx: &Rc<Ctx>, entry: &Value, card_cfg: &Value) -> Option<gtk::Widget> {
     Some(entity_row(ctx, &id, &entry, card_cfg, kind != "simple-entity"))
 }
 
-fn simple_row(icon: &str, title: &str, sub: Option<&str>) -> gtk::Box {
+pub(crate) fn simple_row(icon: &str, title: &str, sub: Option<&str>) -> gtk::Box {
     let r = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     r.add_css_class("ha-row");
     r.append(&gtk::Image::builder().icon_name(icon).pixel_size(18).css_classes(["row-icon"]).valign(gtk::Align::Center).build());
@@ -1103,7 +1104,7 @@ fn simple_row(icon: &str, title: &str, sub: Option<&str>) -> gtk::Box {
 /// An entity in a row: icon, name (and secondary info), and its control: a switch for things
 /// that turn on and off, a button for scenes, scripts and buttons, cover and lock buttons, else
 /// its state.
-fn entity_row(ctx: &Rc<Ctx>, id: &str, entry: &Value, card_cfg: &Value, control: bool) -> gtk::Widget {
+pub(crate) fn entity_row(ctx: &Rc<Ctx>, id: &str, entry: &Value, card_cfg: &Value, control: bool) -> gtk::Widget {
     let r = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     r.add_css_class("ha-row");
     let icon = gtk::Image::builder().pixel_size(24).css_classes(["ha-row-icon"]).valign(gtk::Align::Center).build();
@@ -2201,14 +2202,14 @@ fn area(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
 
 // ---------------------------------------------------------------- pictures
 
-fn picture_box(height: i32) -> gtk::Picture {
+pub(crate) fn picture_box(height: i32) -> gtk::Picture {
     let pic = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).height_request(height).css_classes(["ha-card-picture"]).hexpand(true).build();
     pic.set_overflow(gtk::Overflow::Hidden);
     pic
 }
 
 /// Shows an entity's picture: a camera's latest frame, an image entity, or its entity_picture.
-fn entity_picture(pic: &gtk::Picture, id: &str) {
+pub(crate) fn entity_picture(pic: &gtk::Picture, id: &str) {
     if id.starts_with("camera.") {
         crate::ui::camera::keep_fresh(pic, id, 10);
         return;
@@ -2573,7 +2574,7 @@ fn area_compact(ctx: &Rc<Ctx>, cfg: &Value, area_id: &str) -> gtk::Widget {
     root.upcast()
 }
 
-fn placeholder(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
+pub(crate) fn placeholder(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
     let b = frame();
     b.add_css_class("ha-placeholder");
     let kind = cfg["type"].as_str().unwrap_or("");
