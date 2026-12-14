@@ -1,0 +1,42 @@
+[Desktop Entry]
+Type=Application
+Name=HomeCtrl
+GenericName=Home Assistant
+Comment=Control your Home Assistant home
+Exec=homectrl %U
+Icon=com.vknxworks.HomeCtrl
+Terminal=false
+Categories=Utility;Network;HomeAutomation;GTK;
+Keywords=Home Assistant;smart home;lights;thermostat;automation;Assist;
+MimeType=x-scheme-handler/homectrl;
+StartupNotify=true
+X-Purism-FormFactor=Workstation;Mobile;
+Actions=assist;search;favourites;notifications;
+
+[Desktop Action assist]
+Name=Assist
+Name[nl]=Assist
+Name[fr]=Assist
+Name[de]=Assist
+Exec=homectrl --open assist
+
+[Desktop Action search]
+Name=Search entities
+Name[nl]=Entiteiten zoeken
+Name[fr]=Rechercher des entités
+Name[de]=Entitäten suchen
+Exec=homectrl --open search
+
+[Desktop Action favourites]
+Name=Favourites
+Name[nl]=Favorieten
+Name[fr]=Favoris
+Name[de]=Favoriten
+Exec=homectrl --open favourites
+
+[Desktop Action notifications]
+Name=Notifications
+Name[nl]=Meldingen
+Name[fr]=Notifications
+Name[de]=Benachrichtigungen
+Exec=homectrl --open notifications

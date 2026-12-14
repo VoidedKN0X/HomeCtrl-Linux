@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: GPL-3.0-only
+pub mod assist;
+pub mod camera;
+pub mod chart;
+pub mod dashboard;
+pub mod detail;
+pub mod entities;
+pub mod favourites;
+pub mod home;
+pub mod lock;
+pub mod logbook;
+pub mod notifications;
+pub mod server;
+pub mod settings;
+pub mod signin;
+pub mod tile;
+pub mod util;
+pub mod widgets;
+pub mod window;
+pub mod you;
+
+use window::Window;
+
+/// Opens what a notification, a desktop action, a homectrl:// link or HOMECTRL_PAGE points at: a tab
+/// ("home", "entities", "assist", "logbook"), "entity/<id>", "camera/<id>", "logbook/<id>",
+/// "notifications[/<server>]", "you", "settings", "server[/<id>]", "favourites", "signin", "add-server",
+/// "search", "app-lock", "assist/<question>".
+pub fn open_target(win: &Window, target: &str) {
+    if crate::data::lock::enabled() && !crate::data::lock::is_open() {
+        lock::open_after_unlock(target);
+        return;
+    }
+    let (head, rest) = match target.split_once('/') {
+        Some((h, r)) => (h, Some(r)),
+        None => (target, None),
+    };
+    let signed_in = crate::data::servers::active().is_some_and(|s| s.signed_in());
+    match (head, rest) {
+        ("add-server", _) => signin::open(win, None),
+        ("signin", _) => signin::open(win, crate::data::servers::active().map(|s| s.id).as_deref()),
+        _ if !signed_in => {}
+        ("home" | "entities" | "assist" | "logbook", None) => win.select_tab(head),
+        ("entity", Some(id)) => {
+            let (w, id) = (win.clone(), id.to_string());
+            when_loaded(move || detail::open(&w, &id));
+        }
+        ("camera", Some(id)) => camera::open(win, id),
+        ("logbook", Some(id)) => logbook::open_for(win, id),
+        ("assist", Some(q)) => {
+            win.select_tab("assist");
+            let q = q.to_string();
+            when_loaded(move || assist::ask(&q));
+        }
+        ("notifications", s) => notifications::open(win, s),
+        ("you", _) => you::open(win),
+        ("settings", _) => settings::open(win),
+        ("server", s) => {
+            if let Some(id) = s.map(str::to_owned).or_else(|| crate::data::servers::active().map(|s| s.id)) {
+                server::open(win, &id);
+            }
+        }
+        ("favourites", _) => {
+            let w = win.clone();
+            when_loaded(move || favourites::open(&w));
+        }
+        ("search", _) => entities::focus_search(win),
+        ("app-lock", _) => lock::pin_request(win, lock::Request::Enable, || {}),
+        _ => {}
+    }
+}
+
+/// Runs `f` once the active server's states are there (a target opened at start-up).
+fn when_loaded(f: impl FnOnce() + 'static) {
+    if crate::live::active().is_some_and(|c| c.loaded()) {
+        f();
+        return;
+    }
+    let f = std::cell::RefCell::new(Some(f));
+    let tries = std::cell::Cell::new(0);
+    gtk::glib::timeout_add_local(std::time::Duration::from_millis(250), move || {
+        tries.set(tries.get() + 1);
+        if crate::live::active().is_some_and(|c| c.loaded()) || tries.get() > 80 {
+            if let Some(f) = f.borrow_mut().take() {
+                f();
+            }
+            return gtk::glib::ControlFlow::Break;
+        }
+        gtk::glib::ControlFlow::Continue
+    });
+}

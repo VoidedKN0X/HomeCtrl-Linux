@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! HomeCtrl for Linux phones: a native Home Assistant client on GTK4/libadwaita, in the look of the
+//! Ctrl series.
+
+mod api;
+mod app;
+mod data;
+mod fmt;
+mod i18n;
+mod live;
+mod model;
+mod notify;
+mod rt;
+mod sensors;
+mod theme;
+mod ui;
+#[cfg(test)]
+mod it;
+
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use adw::prelude::*;
+use gtk::gio;
+
+/// Started at login with --background: notifications and sensors, no window.
+static BACKGROUND: AtomicBool = AtomicBool::new(false);
+
+/// The icon (and real app id); test instances use the same icon.
+pub const APP_ICON: &str = "com.vknxworks.HomeCtrl";
+
+/// HOMECTRL_TEST=1: a test instance with its own app id, settings folder and keyring items, so it
+/// never talks to a running HomeCtrl or touches its data.
+pub fn test_mode() -> bool {
+    static T: OnceLock<bool> = OnceLock::new();
+    *T.get_or_init(|| std::env::var("HOMECTRL_TEST").is_ok_and(|v| v == "1"))
+}
+
+pub fn app_id() -> &'static str {
+    if test_mode() { "com.vknxworks.HomeCtrl.Test" } else { APP_ID }
+}
+
+pub const APP_ID: &str = "com.vknxworks.HomeCtrl";
+
+/// Debug output with HOMECTRL_DEBUG set (never anything secret).
+pub fn debug(msg: &str) {
+    if std::env::var_os("HOMECTRL_DEBUG").is_some() {
+        eprintln!("homectrl: {msg}");
+    }
+}
+
+fn string_action(app: &adw::Application, name: &str, f: impl Fn(&adw::Application, String) + 'static) {
+    let act = gio::SimpleAction::new(name, Some(gtk::glib::VariantTy::STRING));
+    let a = app.clone();
+    act.connect_activate(move |_, v| {
+        if let Some(s) = v.and_then(|v| v.str().map(str::to_owned)) {
+            f(&a, s);
+        }
+    });
+    app.add_action(&act);
+}
+
+fn main() -> gtk::glib::ExitCode {
+    let _ = rt::rt();
+    gio::resources_register_include!("homectrl.gresource").expect("bundled resources");
+    let app = adw::Application::builder().application_id(app_id()).flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE).build();
+    app.connect_startup(|app| {
+        // Icons ship inside the binary, so the phone's icon theme needn't have them.
+        if let Some(d) = gtk::gdk::Display::default() {
+            gtk::IconTheme::for_display(&d).add_resource_path("/com/vknxworks/HomeCtrl/icons");
+        }
+        gtk::Window::set_default_icon_name(APP_ICON);
+        let p = data::prefs::load();
+        theme::init("/com/vknxworks/HomeCtrl", p.theme_key(), p.wallpaper_colour, p.reduce_transparency);
+        let quit = gio::SimpleAction::new("quit", None);
+        let a = app.clone();
+        quit.connect_activate(move |_, _| a.quit());
+        app.add_action(&quit);
+        // A tapped notification or a desktop action: "home", "assist", "entity/<id>", …
+        string_action(app, "open", |a, target| {
+            activate(a, true);
+            if let Some(w) = ui::window::Window::current() {
+                ui::open_target(&w, &target);
+            }
+        });
+        string_action(app, "dismiss", |_, target| notify::dismiss(&target));
+        string_action(app, "push-action", |_, target| notify::push_action(&target));
+        string_action(app, "open-uri", |_, uri| {
+            gtk::UriLauncher::new(&uri).launch(None::<&gtk::Window>, gio::Cancellable::NONE, |_| {});
+        });
+        app::start(app);
+    });
+    app.connect_command_line(|app, cl| {
+        let args: Vec<String> = cl.arguments().iter().map(|a| a.to_string_lossy().to_string()).collect();
+        let background = args.iter().any(|a| a == "--background");
+        let mut target = None;
+        let mut i = 1;
+        while i < args.len() {
+            if args[i] == "--open" {
+                target = args.get(i + 1).cloned();
+                i += 1;
+            } else if let Some(rest) = args[i].strip_prefix("homectrl://") {
+                // homectrl://entity/light.kitchen and the like.
+                target = Some(rest.trim_end_matches('/').to_string());
+            }
+            i += 1;
+        }
+        activate(app, !background && !BACKGROUND.swap(false, Ordering::SeqCst) || target.is_some());
+        if let (Some(t), Some(w)) = (target, ui::window::Window::current()) {
+            ui::open_target(&w, &t);
+        }
+        0.into()
+    });
+    app.connect_activate(|app| activate(app, !BACKGROUND.swap(false, Ordering::SeqCst)));
+    let mut args: Vec<String> = std::env::args().collect();
+    if let Some(i) = args.iter().position(|a| a == "--background") {
+        args.remove(i);
+        BACKGROUND.store(true, Ordering::SeqCst);
+    }
+    app.run_with_args(&args)
+}
+
+fn activate(app: &adw::Application, show: bool) {
+    if let Some(w) = ui::window::Window::current() {
+        if show {
+            w.present();
+        }
+        return;
+    }
+    if !show {
+        // Started for notifications only: no window until it's asked for.
+        return;
+    }
+    let win = ui::window::Window::new(app);
+    win.start();
+    win.present();
+}

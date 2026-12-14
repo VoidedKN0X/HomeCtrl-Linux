@@ -1,0 +1,517 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! Talking to Home Assistant over HTTP: one [Session] per server, on the address that answers
+//! (the local one first, then the remote one), carrying its access token (refreshed when it runs
+//! out) and its pinned certificate. The token only goes to that server: a redirect to another host
+//! is refused. Answers are size-limited, so a broken server can't fill the phone's memory.
+
+pub mod ha;
+pub mod oauth;
+pub mod tls;
+pub mod ws;
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use futures_util::StreamExt;
+use serde_json::Value;
+
+use crate::data::servers::{self, Server, Tokens};
+use crate::i18n::{f, t};
+
+pub const USER_AGENT: &str = concat!("HomeCtrl/", env!("CARGO_PKG_VERSION"), " (Linux)");
+pub const MAX_JSON_BYTES: usize = 48 * 1024 * 1024;
+pub const MAX_IMAGE_BYTES: usize = 24 * 1024 * 1024;
+
+#[derive(Debug, Clone)]
+pub enum ApiError {
+    Status(u16, Option<String>),
+    /// The access token was refused.
+    Unauthorized,
+    /// The refresh token was refused (revoked, or the user removed): sign in again.
+    SignedOut,
+    NotHomeAssistant,
+    UntrustedCertificate,
+    PinMismatch,
+    UnknownHost,
+    Refused,
+    Timeout,
+    Tls(String),
+    Network,
+    TooLarge,
+    RedirectRefused(String),
+    Locked,
+    NoAddress,
+    Message(String),
+}
+
+impl std::fmt::Display for ApiError {
+    fn fmt(&self, fm: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        fm.write_str(&self.message())
+    }
+}
+impl std::error::Error for ApiError {}
+
+impl ApiError {
+    pub fn message(&self) -> String {
+        match self {
+            ApiError::Status(404, _) => t("Not found on the server. It may have been removed, or the integration isn't set up.").into(),
+            ApiError::Status(403, _) => t("Not allowed: your Home Assistant user needs to be an administrator for this.").into(),
+            ApiError::Status(c, d) => f("The server answered with an error ({code}). {detail}", &[("code", c), ("detail", &d.clone().unwrap_or_default())]).trim().to_string(),
+            ApiError::Unauthorized => t("Home Assistant refused the access token. Sign in again.").into(),
+            ApiError::SignedOut => t("You were signed out of Home Assistant. Sign in again.").into(),
+            ApiError::NotHomeAssistant => t("Something answered at this address, but it isn't Home Assistant. Check the address and port.").into(),
+            ApiError::UntrustedCertificate => t("The server's certificate isn't trusted by this phone.").into(),
+            ApiError::PinMismatch => t("The server's certificate has changed since you trusted it. If you replaced it yourself, trust the new one in the server's settings.").into(),
+            ApiError::UnknownHost => t("Can't find the server. Check the address and that you're on the right network.").into(),
+            ApiError::Refused => t("Connection refused. Is Home Assistant running, and is the port right?").into(),
+            ApiError::Timeout => t("The server took too long to answer.").into(),
+            ApiError::Tls(m) => f("Secure connection failed: {reason}", &[("reason", m)]),
+            ApiError::Network => t("Network error").into(),
+            ApiError::TooLarge => t("The server sent an unexpectedly large answer, so HomeCtrl didn't read it.").into(),
+            ApiError::RedirectRefused(h) => f("Refused to send this request on to another server ({host}).", &[("host", h)]),
+            ApiError::Locked => t("HomeCtrl is locked. Unlock it and try again.").into(),
+            ApiError::NoAddress => t("No address is set for this server.").into(),
+            ApiError::Message(m) => m.clone(),
+        }
+    }
+
+    pub fn from_reqwest(e: &reqwest::Error) -> ApiError {
+        if let Some(t) = tls_problem(e) {
+            return t;
+        }
+        if e.is_timeout() {
+            return ApiError::Timeout;
+        }
+        let mut cur: Option<&(dyn std::error::Error + 'static)> = Some(e);
+        while let Some(c) = cur {
+            let text = c.to_string().to_lowercase();
+            if text.contains("redirect refused:") {
+                return ApiError::RedirectRefused(text.split("redirect refused:").nth(1).unwrap_or("").trim().to_string());
+            }
+            if text.contains("dns error") || text.contains("failed to lookup") || text.contains("name or service not known") || text.contains("no address associated") {
+                return ApiError::UnknownHost;
+            }
+            if text.contains("connection refused") {
+                return ApiError::Refused;
+            }
+            if text.contains("timed out") {
+                return ApiError::Timeout;
+            }
+            cur = c.source();
+        }
+        ApiError::Network
+    }
+
+    /// Worth trying the other address (the server can't be reached on this one).
+    pub fn unreachable(&self) -> bool {
+        matches!(self, ApiError::UnknownHost | ApiError::Refused | ApiError::Timeout | ApiError::Network)
+    }
+}
+
+/// A certificate problem somewhere in `e`'s causes.
+pub fn tls_problem(e: &(dyn std::error::Error + 'static)) -> Option<ApiError> {
+    let mut cur: Option<&(dyn std::error::Error + 'static)> = Some(e);
+    while let Some(c) = cur {
+        let text = c.to_string();
+        if text.contains(tls::PIN_MISMATCH) {
+            return Some(ApiError::PinMismatch);
+        }
+        if let Some(r) = c.downcast_ref::<rustls::Error>() {
+            return Some(match r {
+                rustls::Error::General(g) if g.contains(tls::PIN_MISMATCH) => ApiError::PinMismatch,
+                rustls::Error::InvalidCertificate(_) => ApiError::UntrustedCertificate,
+                other => ApiError::Tls(other.to_string()),
+            });
+        }
+        if text.contains("invalid peer certificate") || text.contains("UnknownIssuer") {
+            return Some(ApiError::UntrustedCertificate);
+        }
+        cur = c.source();
+    }
+    None
+}
+
+impl From<anyhow::Error> for ApiError {
+    fn from(e: anyhow::Error) -> Self {
+        if e.downcast_ref::<servers::Locked>().is_some() {
+            return ApiError::Locked;
+        }
+        match e.downcast::<ApiError>() {
+            Ok(a) => a,
+            Err(e) => ApiError::Message(e.to_string()),
+        }
+    }
+}
+
+fn origin_of(u: &url::Url) -> String {
+    format!("{}://{}:{}", u.scheme(), u.host_str().unwrap_or(""), u.port_or_known_default().unwrap_or(0))
+}
+
+/// "host:port" of an address: the key its trusted certificate is kept under.
+pub fn pin_key(u: &url::Url) -> String {
+    format!("{}:{}", u.host_str().unwrap_or(""), u.port_or_known_default().unwrap_or(0))
+}
+
+pub fn http_client(pin: Option<String>, read_timeout: Option<u64>) -> reqwest::Client {
+    let policy = reqwest::redirect::Policy::custom(|attempt| {
+        // The token never follows a redirect to another server.
+        let first = attempt.previous().first().cloned();
+        if attempt.previous().len() > 5 {
+            return attempt.error("too many redirects");
+        }
+        match first {
+            Some(f) if origin_of(&f) == origin_of(attempt.url()) => attempt.follow(),
+            _ => {
+                let host = attempt.url().host_str().unwrap_or("").to_string();
+                attempt.error(format!("redirect refused: {host}"))
+            }
+        }
+    });
+    let mut b = reqwest::Client::builder().use_preconfigured_tls(tls::client_config(pin)).user_agent(USER_AGENT).connect_timeout(Duration::from_secs(10)).redirect(policy);
+    if let Some(t) = read_timeout {
+        b = b.read_timeout(Duration::from_secs(t));
+    }
+    b.build().expect("http client")
+}
+
+pub async fn bytes_at_most(r: reqwest::Response, max: usize) -> Result<Vec<u8>, ApiError> {
+    if r.content_length().is_some_and(|l| l as usize > max) {
+        return Err(ApiError::TooLarge);
+    }
+    let mut out = Vec::new();
+    let mut s = r.bytes_stream();
+    while let Some(c) = s.next().await {
+        let c = c.map_err(|e| ApiError::from_reqwest(&e))?;
+        out.extend_from_slice(&c);
+        if out.len() > max {
+            return Err(ApiError::TooLarge);
+        }
+    }
+    Ok(out)
+}
+
+fn error_detail(body: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(body).ok()?;
+    let d = v.get("message").or_else(|| v.get("error_description")).or_else(|| v.get("error"))?;
+    Some(d.as_str().map(str::to_owned).unwrap_or_else(|| d.to_string()).chars().take(300).collect())
+}
+
+pub fn now_secs() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
+// ---------------------------------------------------------------- sessions
+
+struct State {
+    server: Server,
+    /// The address in use and its clients (normal, and without a read timeout for streams).
+    base: Option<(url::Url, reqwest::Client, reqwest::Client)>,
+    /// Tokens of a server that isn't saved yet (sign-in), or the cached ones.
+    tokens: Option<Tokens>,
+}
+
+/// Everything needed to talk to one server.
+pub struct Session {
+    state: Mutex<State>,
+    /// Saved servers keep their refreshed tokens; a sign-in in progress doesn't.
+    saved: bool,
+    refreshing: tokio::sync::Mutex<()>,
+}
+
+static SESSIONS: Mutex<Option<HashMap<String, Arc<Session>>>> = Mutex::new(None);
+
+/// The session for the saved server `id`, kept while the server's settings stay the same.
+pub fn session(id: &str) -> Option<Arc<Session>> {
+    let server = servers::get(id)?;
+    let mut g = SESSIONS.lock().ok()?;
+    let map = g.get_or_insert_with(HashMap::new);
+    if let Some(s) = map.get(id) {
+        let same = {
+            let st = s.state.lock().ok()?;
+            st.server.urls() == server.urls() && st.server.pins == server.pins && st.server.secret == server.secret
+        };
+        if same {
+            return Some(s.clone());
+        }
+    }
+    let s = Arc::new(Session::new(server, None, true));
+    map.insert(id.to_string(), s.clone());
+    Some(s)
+}
+
+/// Forgets every session (locked, unlocked, signed out).
+pub fn forget_sessions() {
+    if let Ok(mut g) = SESSIONS.lock() {
+        *g = None;
+    }
+}
+
+impl Session {
+    pub fn new(server: Server, tokens: Option<Tokens>, saved: bool) -> Session {
+        Session { state: Mutex::new(State { server, base: None, tokens }), saved, refreshing: tokio::sync::Mutex::new(()) }
+    }
+
+    pub fn server(&self) -> Server {
+        self.state.lock().map(|s| s.server.clone()).unwrap_or_default()
+    }
+
+    fn pin_for(server: &Server, u: &url::Url) -> Option<String> {
+        server.pins.get(&pin_key(u)).cloned()
+    }
+
+    /// The address in use (found by [Session::connect]).
+    pub fn current_base(&self) -> Option<url::Url> {
+        self.state.lock().ok().and_then(|s| s.base.as_ref().map(|b| b.0.clone()))
+    }
+
+    /// Whether the address in use is the local one.
+    pub fn on_local(&self) -> bool {
+        let st = match self.state.lock() {
+            Ok(s) => s,
+            Err(_) => return false,
+        };
+        let local = st.server.internal_url.trim().trim_end_matches('/').to_string();
+        st.base.as_ref().is_some_and(|b| !local.is_empty() && b.0.as_str().trim_end_matches('/') == local)
+    }
+
+    /// Forgets the address in use, so the next request looks again (after a network change).
+    pub fn reset_base(&self) {
+        if let Ok(mut s) = self.state.lock() {
+            s.base = None;
+        }
+    }
+
+    /// The pinned certificate for `u` (WebSocket connections).
+    pub fn pin(&self, u: &url::Url) -> Option<String> {
+        self.state.lock().ok().and_then(|s| Self::pin_for(&s.server, u))
+    }
+
+    /// Finds the address that answers: the local one first (briefly), then the remote one.
+    pub async fn connect(&self) -> Result<url::Url, ApiError> {
+        if let Some(b) = self.current_base() {
+            return Ok(b);
+        }
+        let server = self.server();
+        let urls = server.urls();
+        if urls.is_empty() {
+            return Err(ApiError::NoAddress);
+        }
+        let mut last = ApiError::NoAddress;
+        let n = urls.len();
+        for (i, raw) in urls.into_iter().enumerate() {
+            let Ok(mut u) = url::Url::parse(&raw) else { continue };
+            if !u.path().ends_with('/') {
+                let p = format!("{}/", u.path());
+                u.set_path(&p);
+            }
+            let pin = Self::pin_for(&server, &u);
+            let http = http_client(pin.clone(), Some(30));
+            // The local address gets a short time to answer when there's another one.
+            let wait = if i + 1 < n { 4 } else { 15 };
+            // /auth/providers needs no token (so no failed-login warning in Home Assistant's log) and
+            // only Home Assistant answers it like this.
+            let probe = http.get(u.join("auth/providers").expect("url")).timeout(Duration::from_secs(wait)).send().await;
+            match probe {
+                Ok(r) => {
+                    let code = r.status().as_u16();
+                    let body = bytes_at_most(r, 64 * 1024).await.unwrap_or_default();
+                    let text = String::from_utf8_lossy(&body);
+                    if code == 200 && text.contains("\"type\"") {
+                        let long = http_client(pin, None);
+                        if let Ok(mut s) = self.state.lock() {
+                            s.base = Some((u.clone(), http, long));
+                        }
+                        crate::debug(&format!("api: using {}", if i == 0 && !server.internal_url.is_empty() { "local address" } else { "remote address" }));
+                        return Ok(u);
+                    }
+                    last = ApiError::NotHomeAssistant;
+                }
+                Err(e) => last = ApiError::from_reqwest(&e),
+            }
+        }
+        Err(last)
+    }
+
+    fn clients(&self) -> Option<(url::Url, reqwest::Client, reqwest::Client)> {
+        self.state.lock().ok().and_then(|s| s.base.clone())
+    }
+
+    fn cached_tokens(&self) -> Result<Tokens, ApiError> {
+        if let Some(t) = self.state.lock().ok().and_then(|s| s.tokens.clone()) {
+            return Ok(t);
+        }
+        let id = self.server().id;
+        let t = servers::tokens(&id).map_err(ApiError::from)?;
+        if let Ok(mut s) = self.state.lock() {
+            s.tokens = Some(t.clone());
+        }
+        Ok(t)
+    }
+
+    /// A valid access token, refreshed first when it has run out (or is about to).
+    pub async fn token(&self) -> Result<String, ApiError> {
+        let t = self.cached_tokens()?;
+        if t.expires_at == 0 || t.expires_at - 60 > now_secs() {
+            if t.access_token.is_empty() {
+                return Err(ApiError::SignedOut);
+            }
+            return Ok(t.access_token);
+        }
+        self.refresh().await
+    }
+
+    /// Gets a new access token with the refresh token.
+    pub async fn refresh(&self) -> Result<String, ApiError> {
+        let _one = self.refreshing.lock().await;
+        let t = self.cached_tokens()?;
+        if t.expires_at != 0 && t.expires_at - 60 > now_secs() {
+            return Ok(t.access_token);
+        }
+        if t.refresh_token.is_empty() {
+            return Err(ApiError::Unauthorized);
+        }
+        let base = self.connect().await?;
+        let (_, http, _) = self.clients().ok_or(ApiError::Network)?;
+        let server = self.server();
+        let r = http
+            .post(base.join("auth/token").expect("url"))
+            .form(&[("grant_type", "refresh_token"), ("refresh_token", t.refresh_token.as_str()), ("client_id", server.client_id.as_str())])
+            .send()
+            .await
+            .map_err(|e| ApiError::from_reqwest(&e))?;
+        let code = r.status().as_u16();
+        let body = bytes_at_most(r, 64 * 1024).await?;
+        if code == 400 || code == 401 || code == 403 {
+            return Err(ApiError::SignedOut);
+        }
+        if code != 200 {
+            return Err(ApiError::Status(code, error_detail(&String::from_utf8_lossy(&body))));
+        }
+        let v: Value = serde_json::from_slice(&body).map_err(|_| ApiError::NotHomeAssistant)?;
+        let access = v["access_token"].as_str().unwrap_or("").to_string();
+        if access.is_empty() {
+            return Err(ApiError::NotHomeAssistant);
+        }
+        let nt = Tokens { access_token: access.clone(), refresh_token: t.refresh_token.clone(), expires_at: now_secs() + v["expires_in"].as_i64().unwrap_or(1800) };
+        if let Ok(mut s) = self.state.lock() {
+            s.tokens = Some(nt.clone());
+        }
+        if self.saved {
+            let _ = servers::set_tokens(&server.id, &nt);
+        }
+        crate::debug("api: access token refreshed");
+        Ok(access)
+    }
+
+    /// The access token was refused although it should be valid: force a refresh next time.
+    pub fn token_refused(&self) {
+        if let Ok(mut s) = self.state.lock() {
+            if let Some(t) = s.tokens.as_mut() {
+                if t.expires_at != 0 {
+                    t.expires_at = 1;
+                }
+            }
+        }
+    }
+
+    fn url(base: &url::Url, path: &str) -> url::Url {
+        base.join(path.trim_start_matches('/')).unwrap_or_else(|_| base.clone())
+    }
+
+    /// Sends a request with the token; one retry after refreshing it when it's refused.
+    async fn send(&self, method: reqwest::Method, path: &str, body: Option<Value>, long: bool) -> Result<reqwest::Response, ApiError> {
+        let base = self.connect().await?;
+        for attempt in 0..2 {
+            let token = self.token().await?;
+            let (_, http, lc) = self.clients().ok_or(ApiError::Network)?;
+            let client = if long { lc } else { http };
+            let mut req = client.request(method.clone(), Self::url(&base, path)).bearer_auth(&token);
+            if let Some(b) = &body {
+                req = req.header("Content-Type", "application/json").body(b.to_string());
+            }
+            let r = match req.send().await {
+                Ok(r) => r,
+                Err(e) => {
+                    let err = ApiError::from_reqwest(&e);
+                    if err.unreachable() {
+                        // Maybe we left home: look for the address again next time.
+                        self.reset_base();
+                    }
+                    return Err(err);
+                }
+            };
+            if r.status().as_u16() == 401 {
+                if attempt == 0 && self.cached_tokens().is_ok_and(|t| t.expires_at != 0) {
+                    self.token_refused();
+                    continue;
+                }
+                return Err(ApiError::Unauthorized);
+            }
+            return Ok(r);
+        }
+        Err(ApiError::Unauthorized)
+    }
+
+    async fn checked(r: reqwest::Response, max: usize) -> Result<Vec<u8>, ApiError> {
+        let status = r.status();
+        let body = bytes_at_most(r, max).await?;
+        if !status.is_success() {
+            return Err(ApiError::Status(status.as_u16(), error_detail(&String::from_utf8_lossy(&body))));
+        }
+        Ok(body)
+    }
+
+    pub async fn get_json(&self, path: &str) -> Result<Value, ApiError> {
+        let r = self.send(reqwest::Method::GET, path, None, false).await?;
+        let b = Self::checked(r, MAX_JSON_BYTES).await?;
+        serde_json::from_slice(&b).map_err(|_| ApiError::NotHomeAssistant)
+    }
+
+    pub async fn post_json(&self, path: &str, body: Value) -> Result<Value, ApiError> {
+        let r = self.send(reqwest::Method::POST, path, Some(body), false).await?;
+        let b = Self::checked(r, MAX_JSON_BYTES).await?;
+        if b.is_empty() {
+            return Ok(Value::Null);
+        }
+        serde_json::from_slice(&b).map_err(|_| ApiError::NotHomeAssistant)
+    }
+
+    pub async fn get_bytes(&self, path: &str) -> Result<Vec<u8>, ApiError> {
+        let r = self.send(reqwest::Method::GET, path, None, false).await?;
+        Self::checked(r, MAX_IMAGE_BYTES).await
+    }
+
+    /// A response to read as a stream (camera streams).
+    pub async fn stream(&self, path: &str) -> Result<reqwest::Response, ApiError> {
+        let r = self.send(reqwest::Method::GET, path, None, true).await?;
+        if !r.status().is_success() {
+            return Err(ApiError::Status(r.status().as_u16(), None));
+        }
+        Ok(r)
+    }
+
+    /// POST without the token, to a full address (the mobile app webhook).
+    pub async fn post_plain(&self, u: &str, body: Value) -> Result<(u16, Vec<u8>), ApiError> {
+        let (_, http, _) = self.clients().ok_or(ApiError::Network)?;
+        let r = http.post(u).header("Content-Type", "application/json").body(body.to_string()).send().await.map_err(|e| ApiError::from_reqwest(&e))?;
+        let code = r.status().as_u16();
+        Ok((code, bytes_at_most(r, MAX_JSON_BYTES).await?))
+    }
+
+    /// POST a form without a token (auth endpoints).
+    pub async fn post_form(&self, path: &str, form: &[(&str, &str)]) -> Result<(u16, Vec<u8>), ApiError> {
+        let base = self.connect().await?;
+        let (_, http, _) = self.clients().ok_or(ApiError::Network)?;
+        let r = http.post(Self::url(&base, path)).form(form).send().await.map_err(|e| ApiError::from_reqwest(&e))?;
+        let code = r.status().as_u16();
+        Ok((code, bytes_at_most(r, 1024 * 1024).await?))
+    }
+
+    /// Sets the tokens of a sign-in in progress.
+    pub fn set_tokens(&self, t: Tokens) {
+        if let Ok(mut s) = self.state.lock() {
+            s.tokens = Some(t);
+        }
+    }
+}
