@@ -322,6 +322,13 @@ button.ha-drawer-item.user { min-height: 48px; }
 .ha-card-header-small { font-size: 16px; }
 .ha-card-more { margin: 6px; }
 
+/* Button card (Home Assistant's: no side padding, the 4 % above and below are laid out by HcButtonCard;
+   name 16 px, state 0.9 rem in the secondary colour) */
+.ha-card.ha-button-card { padding: 0; }
+.ha-button-card > label { margin: 0 6px; }
+.ha-button-card .tile-name { font-size: 16px; font-weight: 500; }
+.ha-button-card .tile-state { font-family: inherit; font-size: 14.4px; color: var(--ctrl-muted); }
+
 /* Tile card (56 px a row: 36 px icon in a rounded square, name and state) */
 .tile.ha-tile, .ha-tile { padding: 10px; min-height: 0; border-radius: 18px; background: var(--ctrl-surface); }
 .ha-tile.vertical { padding: 10px 6px; }

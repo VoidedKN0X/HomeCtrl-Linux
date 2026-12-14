@@ -15,7 +15,7 @@ use gtk::glib;
 use serde_json::{Value, json};
 
 use super::action::{self, Default as D};
-use super::fit::{Fit, ScaledIcon, SectionGrid, fit};
+use super::fit::{ButtonCard, Fit, ScaledIcon, SectionGrid, fit};
 use super::{Ctx, cond, follow, look, markdown};
 use crate::api;
 use crate::i18n::{f, t};
@@ -313,7 +313,11 @@ pub fn view(ctx: &Rc<Ctx>, v: &Value) -> gtk::Widget {
                 col.append(&b);
             }
             for c in v["cards"].as_array().into_iter().flatten() {
-                col.append(&fit(&visible_wrap(ctx, c, card(ctx, c))));
+                // Cards are as tall as their content: room left on the page stays empty below them
+                // (a card's expanding icon or tile row mustn't stretch it to the screen's height).
+                let w = fit(&visible_wrap(ctx, c, card(ctx, c)));
+                w.set_vexpand(false);
+                col.append(&w);
             }
             root.append(&col);
         }
@@ -1327,24 +1331,20 @@ fn entity_filter(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
 // ---------------------------------------------------------------- button, glance, heading, entity
 
 fn button(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
-    let b = frame();
-    b.add_css_class("ha-button-card");
     let id = ent(cfg);
-    // Home Assistant's button icon: 40 % of the card's width (or its icon_height), never taller
-    // than the card's room.
+    // Home Assistant's button icon: 40 % of the card's width (or its icon_height).
     let fixed = cfg["icon_height"].as_str().and_then(|h| h.trim_end_matches("px").parse::<i32>().ok()).unwrap_or(0).clamp(0, 400);
-    let icon = ScaledIcon::new(0.4, fixed, cfg["homectrl_rows"].is_number());
-    icon.set_vexpand(true);
+    let icon = ScaledIcon::new(0.4, fixed);
     // The name wraps like Home Assistant's (centred, at most three lines).
     let name = gtk::Label::builder().wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).justify(gtk::Justification::Center).css_classes(["tile-name"]).build();
     let state = gtk::Label::builder().ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["tile-state"]).build();
     icon.set_visible(cfg["show_icon"].as_bool() != Some(false));
     name.set_visible(cfg["show_name"].as_bool() != Some(false));
     state.set_visible(cfg["show_state"].as_bool() == Some(true));
-    b.append(&icon);
-    b.append(&name);
-    b.append(&state);
-    b.set_valign(gtk::Align::Fill);
+    // As tall as its content, centred in a taller cell; it never makes the page's column stretch it.
+    let b = ButtonCard::new(&icon, &[name.upcast_ref(), state.upcast_ref()], cfg["homectrl_rows"].is_number());
+    b.add_css_class("ha-card");
+    b.add_css_class("ha-button-card");
     let cfg2 = cfg.clone();
     match id.clone() {
         Some(id) => {

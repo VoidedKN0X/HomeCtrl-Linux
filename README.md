@@ -195,7 +195,7 @@ dashboards|dashboard/<url_path>[/<view>]|dashboard/home/<view>|dashboard/#entiti
 opens a screen (several with commas; the same targets work with `homectrl --open <target>` and
 `homectrl://<target>`), `HOMECTRL_SCROLL=<px>` scrolls it, `HOMECTRL_DEBUG=1` logs (never secrets),
 `HOMECTRL_SHOT=<prefix>` renders the window to `<prefix>-0.png`, … (`HOMECTRL_SHOT_PAGES` screens scrolled, after
-`HOMECTRL_SHOT_AT` ms), lists anything wider than the window and quits (for checks on a PC, e.g. on GTK's
+`HOMECTRL_SHOT_AT` ms), lists anything wider than the window (and where the widgets of `HOMECTRL_SHOT_SIZES=<css class or type>,…` are) and quits (for checks on a PC, e.g. on GTK's
 broadway backend).
 Integration tests run against a local Home Assistant Core (`src/it.rs`); `it_dashboards` expects
 test dashboards `test-sections`, `test-masonry` and `admin-only` (made with `lovelace/config/save`),
