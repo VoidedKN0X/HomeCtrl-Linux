@@ -271,6 +271,11 @@ fn it_tls_pinning() {
 /// dashboard, templates, to-do lists, statistics, calendars, conditions, a toggle from a card,
 /// and every view built into widgets. Run with a throw-away settings folder:
 ///   XDG_CONFIG_HOME=$(mktemp -d) HOMECTRL_IT_URL=… HOMECTRL_IT_TOKEN=… cargo test it_dashboards
+fn fetch_home(c: &std::rc::Rc<live::Conn>) -> Value {
+    let c2 = c.clone();
+    local(async move { crate::lovelace::fetch_config(&c2, "home").await }).expect("home")
+}
+
 #[test]
 fn it_dashboards() {
     use crate::lovelace;
@@ -287,16 +292,46 @@ fn it_dashboards() {
     assert!(pump_until(30, || c.loaded() && !c.registry.borrow().is_empty() && !c.user.borrow().is_null()), "loaded");
     assert!(c.is_admin());
 
-    // The list: the default dashboard first, then by title; admin-only ones for an admin.
+    // The list, in the sidebar's order (the test user put "test-sections" first and hid
+    // "single-view"); Home Assistant's Overview ("home", since 2025.12) opens first.
     let c2 = c.clone();
     let list = local(async move { lovelace::refresh_list(&c2).await }).expect("list");
     let keys: Vec<&str> = list.iter().map(|d| d.key.as_str()).collect();
     eprintln!("dashboards: {keys:?}");
-    assert_eq!(keys[0], "");
-    assert_eq!(list[0].title, "Overview");
-    for k in ["test-sections", "test-masonry", "yaml-test", "map", "admin-only"] {
+    for k in ["home", "test-sections", "test-masonry", "yaml-test", "map", "admin-only"] {
         assert!(keys.contains(&k), "{k}");
     }
+    assert_eq!(lovelace::default_key("itd"), "home");
+    assert_eq!(list.iter().find(|d| d.key == "home").map(|d| d.title.as_str()), Some("Overview"));
+    // The drawer: sidebar order and hidden pages from the user's settings.
+    let side: Vec<String> = lovelace::sidebar("itd").into_iter().map(|p| p.url_path).collect();
+    eprintln!("sidebar: {side:?}");
+    if side.iter().any(|p| p == "test-sections") {
+        let pos = |u: &str| side.iter().position(|p| p == u);
+        if lovelace::sidebar("itd").len() > 3 && pos("test-sections").is_some() && pos("home").is_some() {
+            // An order saved in Home Assistant is kept.
+            let saved = local({
+                let c2 = c.clone();
+                async move { c2.call(serde_json::json!({"type": "frontend/get_user_data", "key": "sidebar"})).await }
+            })
+            .unwrap_or_default();
+            if let Some(order) = saved["value"]["panelOrder"].as_array() {
+                let first = order.first().and_then(|v| v.as_str()).unwrap_or("");
+                assert_eq!(side.first().map(String::as_str), Some(first));
+            }
+            for h in saved["value"]["hiddenPanels"].as_array().into_iter().flatten().filter_map(|v| v.as_str()) {
+                assert!(!side.iter().any(|p| p == h), "hidden {h}");
+            }
+        }
+    }
+    // Home Assistant's Overview, generated like its frontend does.
+    let home_cfg = fetch_home(&c);
+    let home = crate::home_strategy::generate(&c, &home_cfg["strategy"]);
+    let ht = home.to_string();
+    assert!(ht.contains("\"Summaries\""), "{ht}");
+    assert!(ht.contains("\"home-summary\""));
+    assert!(ht.contains("areas-living_room") || c.areas.borrow().is_empty());
+    assert_eq!(home["views"][0]["path"], "overview");
 
     // Configurations: generated default, YAML, map strategy, storage.
     let fetch = |k: &str| {

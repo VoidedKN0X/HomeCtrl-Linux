@@ -31,6 +31,10 @@ struct Ctx {
     updaters: RefCell<Vec<Box<dyn Fn(&Entity)>>>,
     touched: Cell<i64>,
     updating: Cell<bool>,
+    /// The big control on top already turns it on and off / sets the level.
+    big: Cell<bool>,
+    /// The row of round buttons under the big control (power, colour, colour temperature).
+    modes: RefCell<Option<gtk::Box>>,
 }
 
 impl Ctx {
@@ -102,15 +106,15 @@ fn control_card(title: &str, value: Option<&gtk::Label>, child: &impl IsA<gtk::W
 }
 
 fn buttons_row(items: &[(&str, &str, Rc<dyn Fn()>)]) -> gtk::Box {
-    let row = gtk::Box::builder().spacing(12).halign(gtk::Align::Center).homogeneous(false).build();
+    let row = gtk::Box::builder().spacing(12).halign(gtk::Align::Fill).homogeneous(true).build();
     for (icon, tip, on) in items {
         let col = gtk::Box::new(gtk::Orientation::Vertical, 4);
-        let b = gtk::Button::builder().icon_name(*icon).tooltip_text(*tip).css_classes(["circle-control"]).halign(gtk::Align::Center).build();
+        col.append(&gtk::Image::builder().icon_name(*icon).pixel_size(24).build());
+        col.append(&gtk::Label::builder().label(*tip).max_width_chars(10).ellipsize(gtk::pango::EllipsizeMode::End).build());
+        let b = gtk::Button::builder().child(&col).tooltip_text(*tip).css_classes(["ha-control-button"]).hexpand(true).build();
         let on = on.clone();
         b.connect_clicked(move |_| on());
-        col.append(&b);
-        col.append(&gtk::Label::builder().label(*tip).css_classes(["meta"]).max_width_chars(10).wrap(true).justify(gtk::Justification::Center).build());
-        row.append(&col);
+        row.append(&b);
     }
     row
 }
@@ -174,6 +178,38 @@ fn option_row(ctx: &Rc<Ctx>, title: &str, attr_list: &'static str, attr_cur: &'s
     r
 }
 
+/// Home Assistant's mode button under a thermostat: an icon, the setting's name and its value; a
+/// tap lists the choices.
+#[allow(clippy::too_many_arguments)]
+fn option_chip(ctx: &Rc<Ctx>, icon: &str, title: &str, attr_list: &'static str, attr_cur: &'static str, domain: &'static str, service: &'static str, key: &'static str, label: fn(&str) -> String) -> gtk::Button {
+    let inner = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    inner.append(&gtk::Image::builder().icon_name(icon).pixel_size(24).valign(gtk::Align::Center).build());
+    let texts = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    texts.set_halign(gtk::Align::Start);
+    texts.append(&gtk::Label::builder().label(title).xalign(0.0).css_classes(["ha-chip-title"]).build());
+    let value = gtk::Label::builder().xalign(0.0).css_classes(["ha-chip-value"]).build();
+    texts.append(&value);
+    inner.append(&texts);
+    let b = gtk::Button::builder().child(&inner).css_classes(["ha-mode-chip"]).build();
+    let (v2, b2) = (value.clone(), b.clone());
+    ctx.on_update(move |e| {
+        let cur = e.attr_str(attr_cur).map(str::to_owned).unwrap_or_else(|| if attr_cur == "state" { e.state.clone() } else { String::new() });
+        v2.set_label(&label(&cur));
+        b2.set_visible(e.attr(attr_list).as_array().is_some_and(|a| !a.is_empty()));
+    });
+    let (c2, title) = (ctx.clone(), title.to_string());
+    b.connect_clicked(move |_| {
+        let Some(e) = c2.entity() else { return };
+        let opts: Vec<(String, String)> = e.attr(attr_list).as_array().into_iter().flatten().filter_map(|v| v.as_str()).map(|s| (s.to_string(), label(s))).collect();
+        let cur = e.attr_str(attr_cur).map(str::to_owned).unwrap_or_else(|| e.state.clone());
+        let c3 = c2.clone();
+        widgets::choose(&c2.win, &title, None, opts, Some(cur), move |v| {
+            c3.call(domain, service, json!({ key: v }));
+        });
+    });
+    b
+}
+
 fn plain(s: &str) -> String {
     model::capitalise(s)
 }
@@ -181,10 +217,12 @@ fn plain(s: &str) -> String {
 // ---------------------------------------------------------------- per kind
 
 fn light(ctx: &Rc<Ctx>, body: &gtk::Box, e: &Entity) {
-    body.append(&list_of(&[&power_row(ctx, t("Light"))]));
+    if !ctx.big.get() {
+        body.append(&list_of(&[&power_row(ctx, t("Light"))]));
+    }
     let modes: Vec<String> = e.attr("supported_color_modes").as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_owned)).collect();
     let dims = modes.iter().any(|m| m != "onoff");
-    if dims {
+    if dims && !ctx.big.get() {
         let val = gtk::Label::new(None);
         let c2 = ctx.clone();
         let s = slider(ctx, 1.0, 100.0, 1.0, &["big"], move |v| c2.call("light", "turn_on", json!({"brightness_pct": v.round()})));
@@ -205,7 +243,11 @@ fn light(ctx: &Rc<Ctx>, body: &gtk::Box, e: &Entity) {
         let c2 = ctx.clone();
         // Warm on the left, as in Home Assistant.
         let s = slider(ctx, lo, hi, 50.0, &["colortemp"], move |v| c2.call("light", "turn_on", json!({"color_temp_kelvin": (lo + hi - v).round() as i64})));
-        body.append(&control_card(t("Colour temperature"), Some(&val), &s));
+        let card = control_card(t("Colour temperature"), Some(&val), &s);
+        body.append(&card);
+        if ctx.big.get() {
+            mode_toggle(ctx, "mdi-thermometer-symbolic", t("Colour temperature"), &card);
+        }
         let (s2, c3) = (s.clone(), ctx.clone());
         ctx.on_update(move |e| {
             let k = e.attr_f64("color_temp_kelvin");
@@ -243,13 +285,31 @@ fn light(ctx: &Rc<Ctx>, body: &gtk::Box, e: &Entity) {
             swatches.append(&b);
         }
         col.append(&swatches);
-        body.append(&control_card(t("Colour"), None, &col));
+        let card = control_card(t("Colour"), None, &col);
+        body.append(&card);
+        if ctx.big.get() {
+            mode_toggle(ctx, "mdi-palette-symbolic", t("Colour"), &card);
+        }
         let (s2, c3) = (s.clone(), ctx.clone());
         ctx.on_update(move |e| {
             if let Some(h) = e.attr("hs_color").as_array().and_then(|a| a.first()).and_then(|v| v.as_f64()).filter(|_| !c3.held()) {
                 s2.set_value(h);
             }
         });
+    }
+    if ctx.big.get() {
+        let temps = modes.iter().any(|m| m == "color_temp");
+        let colours = modes.iter().any(|m| matches!(m.as_str(), "hs" | "rgb" | "rgbw" | "rgbww" | "xy"));
+        if temps || colours {
+            // Under the mode row, before the colour controls (as Home Assistant's favourites).
+            let sw = swatches(ctx, temps, colours);
+            sw.set_margin_top(4);
+            if let Some(bar) = ctx.modes.borrow().as_ref() {
+                body.insert_child_after(&sw, Some(bar));
+            } else {
+                body.append(&sw);
+            }
+        }
     }
     if e.attr("effect_list").as_array().is_some_and(|a| !a.is_empty()) {
         body.append(&list_of(&[&option_row(ctx, t("Effect"), "effect_list", "effect", "light", "turn_on", "effect", plain)]));
@@ -258,7 +318,7 @@ fn light(ctx: &Rc<Ctx>, body: &gtk::Box, e: &Entity) {
 
 fn fan(ctx: &Rc<Ctx>, body: &gtk::Box, e: &Entity) {
     let sf = e.supported();
-    let mut rows: Vec<gtk::Widget> = vec![power_row(ctx, t("Fan")).upcast()];
+    let mut rows: Vec<gtk::Widget> = if ctx.big.get() { vec![] } else { vec![power_row(ctx, t("Fan")).upcast()] };
     if sf & 2 != 0 {
         let r = adw::SwitchRow::builder().title(t("Oscillate")).build();
         let c2 = ctx.clone();
@@ -290,8 +350,10 @@ fn fan(ctx: &Rc<Ctx>, body: &gtk::Box, e: &Entity) {
     for r in &rows {
         l.append(r);
     }
-    body.append(&l);
-    if sf & 1 != 0 {
+    if !rows.is_empty() {
+        body.append(&l);
+    }
+    if sf & 1 != 0 && !ctx.big.get() {
         let val = gtk::Label::new(None);
         let c2 = ctx.clone();
         let step = e.attr_f64("percentage_step").unwrap_or(1.0).max(1.0);
@@ -314,16 +376,16 @@ fn cover(ctx: &Rc<Ctx>, body: &gtk::Box, e: &Entity, valve: bool) {
         if valve { ("valve", "open_valve", "close_valve", "stop_valve", "set_valve_position", "position") } else { ("cover", "open_cover", "close_cover", "stop_cover", "set_cover_position", "position") };
     let mut items: Vec<(&str, &str, Rc<dyn Fn()>)> = vec![];
     if sf & 1 != 0 || sf == 0 {
-        items.push(("go-up-symbolic", t("Open"), svc(ctx, d, open_s)));
+        items.push(("mdi-arrow-up-symbolic", t("Open"), svc(ctx, d, open_s)));
     }
     if sf & 8 != 0 {
-        items.push(("media-playback-stop-symbolic", t("Stop"), svc(ctx, d, stop_s)));
+        items.push(("mdi-stop-symbolic", t("Stop"), svc(ctx, d, stop_s)));
     }
     if sf & 2 != 0 || sf == 0 {
-        items.push(("go-down-symbolic", t("Close"), svc(ctx, d, close_s)));
+        items.push(("mdi-arrow-down-symbolic", t("Close"), svc(ctx, d, close_s)));
     }
     body.append(&buttons_row(&items));
-    if sf & 4 != 0 {
+    if sf & 4 != 0 && !ctx.big.get() {
         let val = gtk::Label::new(None);
         let c2 = ctx.clone();
         let s = slider(ctx, 0.0, 100.0, 1.0, &["big"], move |v| c2.call(d, pos_s, json!({ key: v.round() })));
@@ -416,8 +478,11 @@ fn target_temp(ctx: &Rc<Ctx>, title: &str, attr: &'static str, domain: &'static 
 
 fn climate(ctx: &Rc<Ctx>, body: &gtk::Box, e: &Entity) {
     let sf = e.supported();
-    let now = gtk::Label::builder().css_classes(["sheet-sub"]).xalign(0.0).build();
-    body.append(&now);
+    let big = ctx.big.get();
+    let now = gtk::Label::builder().css_classes(["sheet-sub"]).xalign(0.0).visible(!big).build();
+    if !big {
+        body.append(&now);
+    }
     {
         let now = now.clone();
         ctx.on_update(move |e| {
@@ -435,7 +500,7 @@ fn climate(ctx: &Rc<Ctx>, body: &gtk::Box, e: &Entity) {
         });
     }
     // Low and high in heat/cool mode, one target otherwise (only what the current mode uses).
-    if sf & 2 != 0 {
+    if sf & 2 != 0 && !big {
         let lo = target_temp(ctx, t("Low"), "target_temp_low", "climate", Some(("target_temp_low", "target_temp_high")));
         let hi = target_temp(ctx, t("High"), "target_temp_high", "climate", Some(("target_temp_low", "target_temp_high")));
         body.append(&lo);
@@ -445,10 +510,26 @@ fn climate(ctx: &Rc<Ctx>, body: &gtk::Box, e: &Entity) {
             hi.set_visible(e.attr("target_temp_high").is_number());
         });
     }
-    if sf & 1 != 0 {
+    if sf & 1 != 0 && !big {
         let one = target_temp(ctx, t("Target temperature"), "temperature", "climate", None);
         body.append(&one);
         ctx.on_update(move |e| one.set_visible(e.attr("temperature").is_number()));
+    }
+    if big {
+        // Mode, preset, fan mode and swing as Home Assistant's row of buttons under the dial.
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        row.append(&option_chip(ctx, "mdi-sun-snowflake-variant-symbolic", t("Mode"), "hvac_modes", "state", "climate", "set_hvac_mode", "hvac_mode", |s| model::hvac_text(s).to_string()));
+        if sf & 16 != 0 {
+            row.append(&option_chip(ctx, "mdi-home-symbolic", t("Preset"), "preset_modes", "preset_mode", "climate", "set_preset_mode", "preset_mode", plain));
+        }
+        if sf & 8 != 0 {
+            row.append(&option_chip(ctx, "mdi-fan-symbolic", t("Fan mode"), "fan_modes", "fan_mode", "climate", "set_fan_mode", "fan_mode", plain));
+        }
+        if sf & 32 != 0 {
+            row.append(&option_chip(ctx, "mdi-arrow-oscillating-symbolic", t("Swing"), "swing_modes", "swing_mode", "climate", "set_swing_mode", "swing_mode", plain));
+        }
+        body.append(&gtk::ScrolledWindow::builder().vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).child(&row).build());
+        return;
     }
     let l = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
     l.append(&option_row(ctx, t("Mode"), "hvac_modes", "state", "climate", "set_hvac_mode", "hvac_mode", |s| model::hvac_text(s).to_string()));
@@ -465,7 +546,9 @@ fn climate(ctx: &Rc<Ctx>, body: &gtk::Box, e: &Entity) {
 }
 
 fn water_heater(ctx: &Rc<Ctx>, body: &gtk::Box, e: &Entity) {
-    body.append(&target_temp(ctx, t("Target temperature"), "temperature", "water_heater", None));
+    if !ctx.big.get() {
+        body.append(&target_temp(ctx, t("Target temperature"), "temperature", "water_heater", None));
+    }
     if e.supported() & 2 != 0 {
         body.append(&list_of(&[&option_row(ctx, t("Mode"), "operation_list", "operation_mode", "water_heater", "set_operation_mode", "operation_mode", plain)]));
     }
@@ -842,7 +925,7 @@ fn simple_actions(ctx: &Rc<Ctx>, body: &gtk::Box, e: &Entity) {
             ctx.on_update(move |e| b2.set_visible(e.state == "on" && e.supported() & 1 != 0));
             body.append(&b);
         }
-        "switch" | "input_boolean" | "siren" => body.append(&list_of(&[&power_row(ctx, t("On"))])),
+        "switch" | "input_boolean" | "siren" if !ctx.big.get() => body.append(&list_of(&[&power_row(ctx, t("On"))])),
         "input_select" | "select" => {
             let d: &'static str = if e.domain() == "select" { "select" } else { "input_select" };
             body.append(&list_of(&[&option_row(ctx, t("Option"), "options", "state", d, "select_option", "option", |s| s.to_string())]));
@@ -961,15 +1044,18 @@ fn attr_value(v: &Value) -> String {
 }
 
 fn attributes(ctx: &Rc<Ctx>, body: &gtk::Box) {
-    let g = widgets::Group::new(Some(t("Attributes")));
+    // Collapsed at the bottom, as in Home Assistant.
+    let g = widgets::Group::new(None);
     g.root.add_css_class("flush-group");
-    body.append(&g.root);
-    let g2 = g.clone();
+    let exp = gtk::Expander::builder().label(t("Attributes")).child(&g.root).css_classes(["ha-expander"]).build();
+    body.append(&exp);
+    let (g2, exp2) = (g.clone(), exp.clone());
     ctx.on_update(move |e| {
         g2.clear();
         let skip = ["friendly_name", "supported_features", "icon", "entity_picture", "supported_color_modes", "attribution", "access_token", "assumed_state", "restored", "editable", "id", "device_class", "unit_of_measurement", "state_class", "display_precision"];
         let mut keys: Vec<&String> = e.attrs.keys().filter(|k| !skip.contains(&k.as_str())).collect();
         keys.sort();
+        exp2.set_visible(!keys.is_empty());
         for k in keys {
             let mut v = attr_value(&e.attrs[k]);
             if v.chars().count() > 300 {
@@ -987,38 +1073,208 @@ fn attributes(ctx: &Rc<Ctx>, body: &gtk::Box) {
 
 // ---------------------------------------------------------------- the sheet
 
-/// Opens the details of entity `id`.
-pub fn open(win: &Window, id: &str) {
-    let Some(c) = live::active() else { return };
-    let Some(e) = c.entity(id) else {
-        win.toast(&f("{id} isn't in Home Assistant (any more).", &[("id", &id)]));
-        return;
+/// Kinds with Home Assistant's newer details: the big state on top and a big control.
+const NEW_INFO: &[&str] = &["alarm_control_panel", "cover", "climate", "fan", "humidifier", "input_boolean", "lawn_mower", "light", "lock", "siren", "script", "switch", "timer", "vacuum", "valve", "water_heater", "weather", "media_player"];
+
+/// The big control of Home Assistant's details for this kind of entity, if it has one: the tall
+/// brightness slider (or switch) of a light, the tall switch of a switch, a fan's speed, a cover's
+/// or valve's position, the circular thermostat.
+fn big_control(ctx: &Rc<Ctx>, e: &Entity) -> Option<gtk::Widget> {
+    use crate::ui::controls;
+    let sf = e.supported();
+    let dom = e.domain();
+    let colour: Rc<dyn Fn() -> (f64, f64, f64)> = {
+        let ctx = ctx.clone();
+        Rc::new(move || ctx.entity().map(|e| controls::state_rgb(&e)).unwrap_or((0.5, 0.5, 0.5)))
     };
-    let ctx = Rc::new(Ctx { win: win.clone(), id: id.to_string(), updaters: RefCell::new(vec![]), touched: Cell::new(0), updating: Cell::new(false) });
-    let d = adw::Dialog::builder().title(c.name(id)).content_width(460).build();
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 14);
-    body.add_css_class("sheet-body");
-    // Head: icon, name, area and last change.
-    let head = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    let icon = gtk::Image::builder().pixel_size(22).css_classes(["tile-icon"]).valign(gtk::Align::Center).build();
-    icon.set_size_request(48, 48);
-    let names = gtk::Box::new(gtk::Orientation::Vertical, 2);
-    names.set_hexpand(true);
-    names.set_valign(gtk::Align::Center);
-    let name = gtk::Label::builder().label(c.name(id)).css_classes(["title-row"]).xalign(0.0).wrap(true).build();
-    let sub = gtk::Label::builder().css_classes(["meta"]).xalign(0.0).wrap(true).build();
-    names.append(&name);
-    names.append(&sub);
-    let star = gtk::ToggleButton::builder().icon_name("non-starred-symbolic").tooltip_text(t("Favourite")).css_classes(["square-button"]).valign(gtk::Align::Center).build();
-    let is_fav = servers::active().is_some_and(|s| s.favourites.iter().any(|f| f == id));
-    star.set_active(is_fav);
-    star.set_icon_name(if is_fav { "starred-symbolic" } else { "non-starred-symbolic" });
+    let dims = dom == "light" && e.attr("supported_color_modes").as_array().is_some_and(|m| m.iter().any(|x| x != "onoff"));
+    let level: Option<(&'static str, &'static str, &'static str)> = match dom {
+        "light" if dims => Some(("light", "turn_on", "brightness_pct")),
+        "fan" if sf & 1 != 0 => Some(("fan", "set_percentage", "percentage")),
+        "cover" if sf & 4 != 0 => Some(("cover", "set_cover_position", "position")),
+        "valve" if sf & 4 != 0 => Some(("valve", "set_valve_position", "position")),
+        _ => None,
+    };
+    if let Some((d, svc, key)) = level {
+        let c2 = ctx.clone();
+        let (area, set) = controls::tall_slider(colour, move |v| {
+            if key == "brightness_pct" && v < 1.0 {
+                c2.call("light", "turn_off", json!({}));
+            } else {
+                c2.call(d, svc, json!({ key: v.round() }));
+            }
+        });
+        let c3 = ctx.clone();
+        ctx.on_update(move |e| {
+            if c3.held() {
+                return;
+            }
+            let v = match e.domain() {
+                "light" => if e.state == "on" { e.attr_f64("brightness").map(|b| (b / 255.0 * 100.0).round()).unwrap_or(100.0) } else { 0.0 },
+                "fan" => if e.state == "on" { e.attr_f64("percentage").unwrap_or(0.0) } else { 0.0 },
+                _ => e.attr_f64("current_position").or(e.attr_f64("position")).unwrap_or(0.0),
+            };
+            set(v);
+        });
+        let a2 = area.clone();
+        ctx.on_update(move |_| a2.queue_draw());
+        return Some(area.upcast());
+    }
+    match dom {
+        "light" | "switch" | "input_boolean" | "siren" | "fan" | "humidifier" => {
+            let c2 = ctx.clone();
+            let d = dom.to_string();
+            let (area, set) = controls::tall_switch(colour, move |on| c2.call(&d, if on { "turn_on" } else { "turn_off" }, json!({})));
+            ctx.on_update(move |e| set(model::is_on(e)));
+            Some(area.upcast())
+        }
+        "climate" | "water_heater" if e.attr("temperature").is_number() || e.attr("target_temp_low").is_number() => Some(controls::climate_dial(&ctx.win, &ctx.id, 300)),
+        _ => None,
+    }
+}
+
+/// A round power button under the big slider (lights and fans), as in Home Assistant.
+fn power_button(ctx: &Rc<Ctx>) -> gtk::Widget {
+    let row = gtk::Box::builder().halign(gtk::Align::Center).css_classes(["ha-mode-bar"]).build();
+    let b = gtk::ToggleButton::builder().icon_name("mdi-power-symbolic").tooltip_text(t("On or off")).css_classes(["ha-mode-button"]).build();
+    let c2 = ctx.clone();
+    b.connect_toggled(move |b| {
+        if c2.updating.get() {
+            return;
+        }
+        let d = c2.id.split('.').next().unwrap_or("homeassistant").to_string();
+        c2.call(&d, if b.is_active() { "turn_on" } else { "turn_off" }, json!({}));
+    });
+    let b2 = b.clone();
+    ctx.on_update(move |e| b2.set_active(model::is_on(e)));
+    row.append(&b);
+    ctx.modes.replace(Some(row.clone()));
+    row.upcast()
+}
+
+/// A round button of the mode row that shows `card` (and hides the other cards it controls).
+fn mode_toggle(ctx: &Rc<Ctx>, icon: &str, tip: &str, card: &gtk::Box) {
+    let Some(bar) = ctx.modes.borrow().clone() else { return };
+    if bar.observe_children().n_items() == 1 {
+        bar.append(&gtk::Separator::builder().orientation(gtk::Orientation::Vertical).margin_top(8).margin_bottom(8).build());
+    }
+    // The first mode is brightness (the big slider), chosen at the start.
+    let first = match bar.last_child().and_then(|w| w.downcast::<gtk::ToggleButton>().ok()).filter(|b| b.has_css_class("ha-mode-first")) {
+        Some(f) => Some(f),
+        None => {
+            let mut c = bar.first_child();
+            let mut found = None;
+            while let Some(w) = c {
+                if let Ok(t) = w.clone().downcast::<gtk::ToggleButton>() {
+                    if t.has_css_class("ha-mode-first") {
+                        found = Some(t);
+                    }
+                }
+                c = w.next_sibling();
+            }
+            found
+        }
+    };
+    let first = first.unwrap_or_else(|| {
+        let f = gtk::ToggleButton::builder().icon_name("mdi-brightness-6-symbolic").tooltip_text(t("Brightness")).css_classes(["ha-mode-button", "ha-mode-first"]).active(true).build();
+        bar.append(&f);
+        f
+    });
+    let b = gtk::ToggleButton::builder().icon_name(icon).tooltip_text(tip).css_classes(["ha-mode-button"]).group(&first).build();
+    card.set_visible(false);
+    let c2 = card.clone();
+    b.connect_toggled(move |b| c2.set_visible(b.is_active()));
+    bar.append(&b);
+}
+
+/// Home Assistant's favourite colours under a light's controls: four whites, four colours.
+fn swatches(ctx: &Rc<Ctx>, temps: bool, colours: bool) -> gtk::Widget {
+    let grid = gtk::Grid::builder().column_spacing(16).row_spacing(16).halign(gtk::Align::Center).build();
+    let mut items: Vec<(String, serde_json::Value)> = vec![];
+    if temps {
+        for (k, css) in [(2000, "#FF8B21"), (2700, "#FFC08C"), (4000, "#FFE3CC"), (6500, "#FFFFFF")] {
+            items.push((css.into(), json!({"color_temp_kelvin": k})));
+        }
+    }
+    if colours {
+        for (rgb, css) in [([127, 172, 255], "#7FACFF"), ([215, 150, 255], "#D796FF"), ([255, 158, 243], "#FF9EF3"), ([255, 110, 84], "#FF6E54")] {
+            items.push((css.into(), json!({"rgb_color": rgb})));
+        }
+    }
+    for (i, (css, data)) in items.into_iter().enumerate() {
+        let b = gtk::Button::builder().css_classes(["ha-swatch"]).build();
+        let provider = gtk::CssProvider::new();
+        provider.load_from_string(&format!("button {{ background: {css}; }}"));
+        #[allow(deprecated)]
+        b.style_context().add_provider(&provider, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
+        let c2 = ctx.clone();
+        b.connect_clicked(move |_| c2.call("light", "turn_on", data.clone()));
+        grid.attach(&b, (i % 4) as i32, (i / 4) as i32, 1, 1);
+    }
+    grid.upcast()
+}
+
+/// The top of the sheet: close, the area and device above the name, the history (as Home
+/// Assistant's chart button) and a menu with the favourite star and the logbook.
+fn header(ctx: &Rc<Ctx>, d: &adw::Dialog, nav: &adw::NavigationView, id: &str) -> gtk::Box {
+    let bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    bar.add_css_class("ha-toolbar");
+    bar.add_css_class("sheet");
+    let close = crate::ui::home::bar_button("mdi-close-symbolic", t("Close"));
+    {
+        let d = d.clone();
+        close.connect_clicked(move |_| {
+            d.close();
+        });
+    }
+    bar.append(&close);
+    let titles = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    titles.set_hexpand(true);
+    titles.set_valign(gtk::Align::Center);
+    let crumb = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["ha-breadcrumb"]).build();
+    let name = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["ha-main-title"]).build();
+    titles.append(&crumb);
+    titles.append(&name);
+    bar.append(&titles);
     {
         let id = id.to_string();
-        star.connect_toggled(move |b| {
-            b.set_icon_name(if b.is_active() { "starred-symbolic" } else { "non-starred-symbolic" });
+        ctx.on_update(move |_| {
+            let Some(c) = live::active() else { return };
+            let area = c.area_of(&id).and_then(|a| c.area_name(&a));
+            let device = c.device_of(&id).map(|(_, n)| n).filter(|n| !n.is_empty());
+            let full = c.name(&id);
+            // The entity's own name without the device's in front, like Home Assistant 2025+.
+            let short = match &device {
+                Some(dn) if full.starts_with(dn.as_str()) && full.len() > dn.len() => full[dn.len()..].trim().to_string(),
+                _ => full.clone(),
+            };
+            let mut parts: Vec<String> = area.into_iter().collect();
+            if let Some(dn) = device.filter(|dn| *dn != full) {
+                parts.push(dn);
+            }
+            crumb.set_label(&parts.join(" ▸ "));
+            crumb.set_visible(!parts.is_empty());
+            name.set_label(if short.is_empty() { &full } else { &short });
+        });
+    }
+    let hist = crate::ui::home::bar_button("mdi-chart-box-outline-symbolic", t("History"));
+    {
+        let (ctx, nav) = (ctx.clone(), nav.clone());
+        hist.connect_clicked(move |_| history_page(&ctx, &nav));
+    }
+    if !matches!(id.split('.').next(), Some("camera" | "button" | "input_button" | "scene")) {
+        bar.append(&hist);
+    }
+    // ⋮: favourite and the logbook.
+    let group = gtk::gio::SimpleActionGroup::new();
+    let is_fav = servers::active().is_some_and(|s| s.favourites.iter().any(|f| f == id));
+    let fav = gtk::gio::SimpleAction::new_stateful("favourite", None, &is_fav.to_variant());
+    {
+        let id = id.to_string();
+        fav.connect_activate(move |a, _| {
+            let on = !a.state().and_then(|v| v.get::<bool>()).unwrap_or(false);
+            a.set_state(&on.to_variant());
             let Some(s) = servers::active() else { return };
-            let on = b.is_active();
             servers::update(&s.id, |s| {
                 s.favourites.retain(|f| *f != id);
                 if on {
@@ -1027,34 +1283,136 @@ pub fn open(win: &Window, id: &str) {
             });
         });
     }
-    head.append(&icon);
-    head.append(&names);
-    head.append(&star);
-    body.append(&head);
-    let state = gtk::Label::builder().css_classes(["sheet-state"]).xalign(0.0).wrap(true).build();
-    body.append(&state);
+    group.add_action(&fav);
+    let logbook = gtk::gio::SimpleAction::new("logbook", None);
     {
-        let (icon, sub, state, id) = (icon.clone(), sub.clone(), state.clone(), id.to_string());
-        ctx.on_update(move |e| {
-            icon.set_icon_name(Some(model::icon(e)));
-            for cls in ["on"] {
-                if model::is_on(e) {
-                    icon.add_css_class(cls);
-                } else {
-                    icon.remove_css_class(cls);
-                }
-            }
-            // A media player's title shows under its artwork; here its state.
-            state.set_label(&if e.domain() == "media_player" { model::media_state(e) } else { model::state_text(e) });
-            let c = live::active();
-            let area = c.as_ref().and_then(|c| c.area_of(&id)).and_then(|a| c.as_ref().and_then(|c| c.area_name(&a)));
-            let mut parts = vec![];
-            if let Some(a) = area {
-                parts.push(a);
-            }
-            parts.push(f("Changed {when}", &[("when", &crate::fmt::relative(e.last_changed).to_lowercase())]));
-            sub.set_label(&parts.join(" · "));
+        let (w, id, d) = (ctx.win.clone(), id.to_string(), d.clone());
+        logbook.connect_activate(move |_, _| {
+            d.close();
+            crate::ui::logbook::open_for(&w, &id);
         });
+    }
+    group.add_action(&logbook);
+    let menu = gtk::gio::Menu::new();
+    menu.append(Some(t("Favourite")), Some("info.favourite"));
+    menu.append(Some(t("Activity")), Some("info.logbook"));
+    let more = gtk::MenuButton::builder().icon_name("mdi-dots-vertical-symbolic").menu_model(&menu).css_classes(["ha-bar-button"]).valign(gtk::Align::Center).tooltip_text(t("More")).build();
+    more.insert_action_group("info", Some(&group));
+    if let Some(p) = more.popover() {
+        p.add_css_class("ha-menu");
+        p.set_has_arrow(false);
+    }
+    bar.append(&more);
+    bar
+}
+
+/// The history and activity of the entity, as a page inside the sheet (Home Assistant's chart button).
+fn history_page(ctx: &Rc<Ctx>, nav: &adw::NavigationView) {
+    let body = gtk::Box::new(gtk::Orientation::Vertical, 14);
+    body.add_css_class("sheet-body");
+    if let Some(e) = ctx.entity() {
+        history(ctx, &body, &e);
+    }
+    let more = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
+    {
+        let (w, id) = (ctx.win.clone(), ctx.id.clone());
+        more.append(&widgets::nav_row(t("Activity"), Some(t("What happened to it, and why")), Some("mdi-format-list-bulleted-type-symbolic"), move || {
+            if let Some(d) = w.widget().visible_dialog() {
+                d.close();
+            }
+            crate::ui::logbook::open_for(&w, &id);
+        }));
+    }
+    body.append(&more);
+    let bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    bar.add_css_class("ha-toolbar");
+    bar.add_css_class("sheet");
+    let back = crate::ui::home::bar_button("mdi-arrow-left-symbolic", t("Back"));
+    {
+        let nav = nav.clone();
+        back.connect_clicked(move |_| {
+            nav.pop();
+        });
+    }
+    bar.append(&back);
+    let tl = crate::ui::home::bar_title(t("History"));
+    tl.set_hexpand(true);
+    bar.append(&tl);
+    let tv = adw::ToolbarView::new();
+    tv.add_top_bar(&bar);
+    tv.set_content(Some(&gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).child(&body).build()));
+    nav.push(&adw::NavigationPage::builder().title(t("History")).child(&tv).build());
+}
+
+/// Opens the details of entity `id`, laid out like Home Assistant's: the big state and its big
+/// control on top (or the state, its history and activity for sensors and the like), then its
+/// other controls, then its attributes.
+pub fn open(win: &Window, id: &str) {
+    let Some(c) = live::active() else { return };
+    let Some(e) = c.entity(id) else {
+        win.toast(&f("{id} isn't in Home Assistant (any more).", &[("id", &id)]));
+        return;
+    };
+    let ctx = Rc::new(Ctx { win: win.clone(), id: id.to_string(), updaters: RefCell::new(vec![]), touched: Cell::new(0), updating: Cell::new(false), big: Cell::new(false), modes: RefCell::new(None) });
+    let d = adw::Dialog::builder().title(c.name(id)).content_width(460).content_height(780).build();
+    let nav = adw::NavigationView::new();
+    let body = gtk::Box::new(gtk::Orientation::Vertical, 16);
+    body.add_css_class("sheet-body");
+    let new_info = NEW_INFO.contains(&e.domain());
+    if new_info {
+        // The state in big letters and when it changed.
+        let head = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        head.add_css_class("ha-state-info");
+        let climate = matches!(e.domain(), "climate" | "water_heater" | "humidifier");
+        let state = gtk::Label::builder().css_classes([if climate { "ha-climate-current" } else { "ha-big-state" }]).wrap(true).justify(gtk::Justification::Center).build();
+        let when = gtk::Label::builder().css_classes([if climate { "ha-climate-caption" } else { "ha-state-when" }]).build();
+        if climate {
+            head.append(&when);
+            head.append(&state);
+        } else {
+            head.append(&state);
+            head.append(&when);
+        }
+        body.append(&head);
+        ctx.on_update(move |e| {
+            state.set_label(&match e.domain() {
+                "media_player" => model::media_state(e),
+                "light" if e.state == "on" && e.attr_f64("brightness").is_some() => format!("{:.0}%", e.attr_f64("brightness").unwrap_or(0.0) / 255.0 * 100.0),
+                "climate" => e.attr_f64("current_temperature").map(|c| format!("{} {}", model::trim_num(c), live::active().map(|c| c.temperature_unit()).unwrap_or_default())).unwrap_or_else(|| model::state_text(e)),
+                _ => model::state_text(e),
+            });
+            when.set_label(&if e.domain() == "climate" { t("Current temperature").to_string() } else { crate::fmt::relative(e.last_changed) });
+        });
+        if let Some(w) = big_control(&ctx, &e) {
+            ctx.big.set(true);
+            w.set_margin_top(8);
+            body.append(&w);
+            if matches!(e.domain(), "light" | "fan") && e.supported() & 1 != 0 || e.domain() == "light" && e.attr("supported_color_modes").as_array().is_some_and(|m| m.iter().any(|x| x != "onoff")) {
+                body.append(&power_button(&ctx));
+            }
+        }
+    } else {
+        // Sensors and the like: icon, name and state in a row, then the history and activity.
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        row.add_css_class("ha-state-row");
+        let icon = gtk::Image::builder().pixel_size(24).css_classes(["ha-row-icon"]).valign(gtk::Align::Center).build();
+        let name = gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["ha-row-name"]).build();
+        let state = gtk::Label::builder().xalign(1.0).css_classes(["ha-row-state"]).wrap(true).build();
+        row.append(&icon);
+        row.append(&name);
+        row.append(&state);
+        body.append(&row);
+        {
+            let id = id.to_string();
+            ctx.on_update(move |e| {
+                if let Some(c) = live::active() {
+                    icon.set_icon_name(Some(crate::ui::lovelace::look::entity_icon(&c, e, None)));
+                    crate::ui::lovelace::look::paint(&icon, crate::ui::lovelace::look::state_colour(e));
+                    name.set_label(&c.name(&id));
+                }
+                state.set_label(&model::state_text(e));
+            });
+        }
     }
     match e.domain() {
         "light" => light(&ctx, &body, &e),
@@ -1075,19 +1433,17 @@ pub fn open(win: &Window, id: &str) {
         "weather" => weather(&ctx, &body, &e),
         _ => simple_actions(&ctx, &body, &e),
     }
-    if !matches!(e.domain(), "camera" | "weather" | "button" | "input_button" | "scene") {
+    if !new_info && !matches!(e.domain(), "camera" | "button" | "input_button" | "scene") {
         history(&ctx, &body, &e);
+        let more = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
+        let (w, id2, d2) = (win.clone(), id.to_string(), d.clone());
+        more.append(&widgets::nav_row(t("Activity"), Some(t("What happened to it, and why")), Some("mdi-format-list-bulleted-type-symbolic"), move || {
+            d2.close();
+            crate::ui::logbook::open_for(&w, &id2);
+        }));
+        body.append(&more);
     }
     attributes(&ctx, &body);
-    let more = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
-    {
-        let (w, id, d2) = (win.clone(), id.to_string(), d.clone());
-        more.append(&widgets::nav_row(t("Logbook"), Some(t("What happened to it, and why")), Some("view-list-bullet-symbolic"), move || {
-            d2.close();
-            crate::ui::logbook::open_for(&w, &id);
-        }));
-    }
-    body.append(&more);
     // First fill, then every change.
     let run = {
         let ctx = ctx.clone();
@@ -1101,7 +1457,14 @@ pub fn open(win: &Window, id: &str) {
             }
         }
     };
+    let bar = header(&ctx, &d, &nav, id);
     run();
     live::watch_entity(&body, id, run);
-    widgets::sheet(win, &d, &body);
+    let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(&body).build();
+    let tv = adw::ToolbarView::new();
+    tv.add_top_bar(&bar);
+    tv.set_content(Some(&sc));
+    nav.add(&adw::NavigationPage::builder().title(c.name(id)).child(&tv).build());
+    d.set_child(Some(&nav));
+    d.present(Some(win.widget()));
 }

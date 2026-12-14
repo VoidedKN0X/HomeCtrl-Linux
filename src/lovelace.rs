@@ -35,6 +35,23 @@ pub struct Dash {
     pub mode: String,
 }
 
+/// A page of Home Assistant's sidebar (get_panels), as the app's navigation drawer lists them.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Panel {
+    /// "lovelace", "home", "energy", "my-dashboard", …
+    pub url_path: String,
+    /// "lovelace", "home", "logbook", "custom", "iframe", …
+    pub component: String,
+    /// Its title as Home Assistant has it (a translation key like "logbook" for built-in panels).
+    pub title: String,
+    pub icon: String,
+    pub show_in_sidebar: bool,
+    pub default_visible: bool,
+    /// A dashboard's mode ("storage" or "yaml"); for "lovelace", whether the old Overview exists.
+    pub mode: String,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Store {
@@ -43,6 +60,12 @@ struct Store {
     configs: HashMap<String, Value>,
     /// Custom resources (JavaScript modules) installed: custom cards may exist.
     resources: usize,
+    panels: Vec<Panel>,
+    /// The sidebar's order and hidden pages (frontend user data "sidebar").
+    order: Vec<String>,
+    hidden: Vec<String>,
+    /// The page Home Assistant opens first.
+    default_panel: String,
 }
 
 thread_local! {
@@ -72,7 +95,7 @@ pub fn forget(server: &str) {
     let _ = std::fs::remove_file(path(server));
 }
 
-/// The dashboards last seen on `server` (the default one first).
+/// The dashboards last seen on `server`, in the sidebar's order (the default one first).
 pub fn dashboards(server: &str) -> Vec<Dash> {
     let list = with_store(server, |s| s.dashboards.clone());
     if list.is_empty() { vec![default_dash(None)] } else { list }
@@ -87,57 +110,213 @@ pub fn has_custom_resources(server: &str) -> bool {
     with_store(server, |s| s.resources > 0)
 }
 
+/// The dashboard key of the default page: "home" (Home Assistant's Overview since 2025.12), ""
+/// (the old Overview dashboard) or another dashboard's url_path.
+pub fn default_key(server: &str) -> String {
+    let (panel, panels) = with_store(server, |s| (s.default_panel.clone(), s.panels.clone()));
+    key_of_panel(&panel, &panels)
+}
+
+fn key_of_panel(panel: &str, panels: &[Panel]) -> String {
+    let legacy = panels.iter().any(|p| p.url_path == "lovelace" && !p.mode.is_empty());
+    let has_home = panels.iter().any(|p| p.url_path == "home");
+    match panel {
+        "lovelace" if legacy || !has_home => String::new(),
+        "lovelace" | "" => if has_home { "home".into() } else { String::new() },
+        p if panels.iter().any(|x| x.url_path == p && x.component == "lovelace") => p.into(),
+        _ => if has_home { "home".into() } else { String::new() },
+    }
+}
+
+/// The page a dashboard key is (the inverse of key_of_panel).
+pub fn panel_of_key(key: &str) -> &str {
+    if key.is_empty() { "lovelace" } else { key }
+}
+
 fn default_dash(title: Option<&str>) -> Dash {
     Dash { key: String::new(), title: title.filter(|t| !t.is_empty()).unwrap_or(t("Overview")).to_string(), icon: "mdi:view-dashboard".into(), show_in_sidebar: true, mode: "storage".into() }
 }
 
-/// Fetches the list of dashboards (and the default panel, and the resources).
-pub async fn refresh_list(c: &Conn) -> Result<Vec<Dash>, ApiError> {
-    let v = c.call(json!({"type": "lovelace/dashboards/list"})).await?;
-    let admin = c.is_admin();
-    let items: Vec<&Value> = v.as_array().into_iter().flatten().collect();
-    // Since 2026.1 the default dashboard may be an entry with url_path "lovelace".
-    let default_title = items.iter().find(|d| d["url_path"] == "lovelace").and_then(|d| d["title"].as_str());
-    let mut others: Vec<Dash> = items
-        .iter()
-        .filter(|d| d["url_path"] != "lovelace")
-        .filter(|d| admin || !d["require_admin"].as_bool().unwrap_or(false))
-        .filter_map(|d| {
-            let key = d["url_path"].as_str()?.to_string();
-            Some(Dash { title: d["title"].as_str().unwrap_or(&key).to_string(), key, icon: d["icon"].as_str().unwrap_or("mdi:view-dashboard").to_string(), show_in_sidebar: d["show_in_sidebar"].as_bool().unwrap_or(true), mode: d["mode"].as_str().unwrap_or("storage").to_string() })
+/// A built-in page's title in the app's language (Home Assistant's "panel.<title>").
+pub fn panel_title(p: &Panel) -> String {
+    match p.title.as_str() {
+        "home" => t("Overview").into(),
+        "energy" => t("Energy").into(),
+        "map" => t("Map").into(),
+        "logbook" => t("Activity").into(),
+        "history" => t("History").into(),
+        "media_browser" => t("Media").into(),
+        "todo" => t("To-do lists").into(),
+        "calendar" => t("Calendar").into(),
+        "config" => t("Settings").into(),
+        "light" => t("Lights").into(),
+        "climate" => t("Climate").into(),
+        "security" => t("Security").into(),
+        "maintenance" => t("Maintenance").into(),
+        "" if p.url_path == "lovelace" => t("Overview").into(),
+        "" => p.url_path.clone(),
+        other => other.into(),
+    }
+}
+
+/// The sidebar as Home Assistant's app shows it (computePanels): the default page first, then the
+/// dashboards by title, then Energy, Map, Activity and History, then the rest by title; the order
+/// and hidden pages you set in Home Assistant win.
+pub fn sidebar(server: &str) -> Vec<Panel> {
+    let (panels, order, hidden, default) = with_store(server, |s| (s.panels.clone(), s.order.clone(), s.hidden.clone(), s.default_panel.clone()));
+    sort_sidebar(panels, &order, &hidden, &default)
+}
+
+fn sort_sidebar(panels: Vec<Panel>, order: &[String], hidden: &[String], default: &str) -> Vec<Panel> {
+    let default_path = panel_of_key(&key_of_panel(default, &panels)).to_string();
+    let mut list: Vec<Panel> = panels
+        .into_iter()
+        .filter(|p| !matches!(p.url_path.as_str(), "profile" | "config" | "notfound"))
+        .filter(|p| {
+            p.url_path == default_path
+                || !((p.title.is_empty() && p.url_path != "lovelace") || (p.url_path == "lovelace" && p.mode.is_empty()) || !p.show_in_sidebar || hidden.contains(&p.url_path) || (!p.default_visible && !order.contains(&p.url_path)))
         })
         .collect();
-    others.sort_by_key(|d| d.title.to_lowercase());
-    // The dashboard Home Assistant opens first (per user, else for everyone).
-    let mut panel = None;
+    let builtin = |u: &str| match u {
+        "energy" => Some(1),
+        "map" => Some(2),
+        "logbook" => Some(3),
+        "history" => Some(4),
+        _ => None,
+    };
+    let rank = |p: &Panel| order.iter().position(|o| *o == p.url_path);
+    let titles: HashMap<String, String> = list.iter().map(|p| (p.url_path.clone(), panel_title(p).to_lowercase())).collect();
+    list.sort_by(|a, b| {
+        use std::cmp::Ordering;
+        // Pages in the saved order first, in that order.
+        match (rank(a), rank(b)) {
+            (Some(x), Some(y)) if x != y => return x.cmp(&y),
+            (Some(_), None) => return Ordering::Less,
+            (None, Some(_)) => return Ordering::Greater,
+            _ => {}
+        }
+        if a.url_path == default_path {
+            return Ordering::Less;
+        }
+        if b.url_path == default_path {
+            return Ordering::Greater;
+        }
+        let (al, bl) = (a.component == "lovelace", b.component == "lovelace");
+        match (al, bl) {
+            (true, true) => return titles[&a.url_path].cmp(&titles[&b.url_path]),
+            (true, false) => return Ordering::Less,
+            (false, true) => return Ordering::Greater,
+            _ => {}
+        }
+        match (builtin(&a.url_path), builtin(&b.url_path)) {
+            (Some(x), Some(y)) => x.cmp(&y),
+            (Some(_), None) => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            _ => titles[&a.url_path].cmp(&titles[&b.url_path]),
+        }
+    });
+    list
+}
+
+/// Fetches the pages (get_panels), the dashboards, the sidebar's order and the default page.
+pub async fn refresh_list(c: &Conn) -> Result<Vec<Dash>, ApiError> {
+    let pv = c.call(json!({"type": "get_panels"})).await?;
+    let mut panels: Vec<Panel> = pv
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(k, p)| Panel {
+            url_path: p["url_path"].as_str().unwrap_or(k).to_string(),
+            component: p["component_name"].as_str().unwrap_or("").to_string(),
+            title: p["title"].as_str().unwrap_or("").to_string(),
+            icon: p["icon"].as_str().unwrap_or("").to_string(),
+            show_in_sidebar: p["show_in_sidebar"].as_bool().unwrap_or(true),
+            default_visible: p["default_visible"].as_bool().unwrap_or(true),
+            mode: p["config"]["mode"].as_str().unwrap_or("").to_string(),
+        })
+        .collect();
+    panels.sort_by(|a, b| a.url_path.cmp(&b.url_path));
+    // Dashboards' titles and icons as set (get_panels has them too), and require_admin.
+    let list = c.call(json!({"type": "lovelace/dashboards/list"})).await.unwrap_or(Value::Null);
+    let items: Vec<&Value> = list.as_array().into_iter().flatten().collect();
+    let default_title = items.iter().find(|d| d["url_path"] == "lovelace").and_then(|d| d["title"].as_str());
+    // The page Home Assistant opens first (per user, else for everyone), and the sidebar's order.
+    let mut default_panel = String::new();
     for kind in ["frontend/get_user_data", "frontend/get_system_data"] {
         if let Ok(r) = c.call(json!({"type": kind, "key": "core"})).await {
-            if let Some(p) = r["value"]["default_panel"].as_str() {
-                panel = Some(p.to_string());
+            if let Some(p) = r["value"]["default_panel"].as_str().filter(|p| !p.is_empty()) {
+                default_panel = p.to_string();
                 break;
             }
         }
     }
-    let mut list = vec![default_dash(default_title)];
-    if let Some(p) = panel.filter(|p| p != "lovelace") {
-        if let Some(i) = others.iter().position(|d| d.key == p) {
-            let d = others.remove(i);
-            list.insert(0, d);
+    let side = c.call(json!({"type": "frontend/get_user_data", "key": "sidebar"})).await.unwrap_or(Value::Null);
+    let strs = |v: &Value| -> Vec<String> { v.as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_owned)).collect() };
+    let order = strs(&side["value"]["panelOrder"]);
+    let hidden = strs(&side["value"]["hiddenPanels"]);
+    // The dashboards, in the sidebar's order (hidden ones last: they can still be opened).
+    let shown = sort_sidebar(panels.clone(), &order, &hidden, &default_panel);
+    let all = sort_sidebar(panels.clone(), &[], &[], &default_panel);
+    let mut dashes: Vec<Dash> = vec![];
+    let mut seen = std::collections::HashSet::new();
+    for (p, visible) in shown.iter().map(|p| (p, true)).chain(all.iter().map(|p| (p, false))) {
+        if !(p.component == "lovelace" || p.url_path == "home") || !seen.insert(p.url_path.clone()) {
+            continue;
         }
+        if p.url_path == "lovelace" {
+            if p.mode.is_empty() {
+                continue;
+            }
+            let mut d = default_dash(default_title);
+            d.show_in_sidebar = visible;
+            dashes.push(d);
+            continue;
+        }
+        let item = items.iter().find(|d| d["url_path"].as_str() == Some(p.url_path.as_str()));
+        let key = p.url_path.clone();
+        let title = if p.url_path == "home" { panel_title(p) } else { item.and_then(|d| d["title"].as_str()).map(str::to_owned).unwrap_or_else(|| panel_title(p)) };
+        let icon = item.and_then(|d| d["icon"].as_str()).map(str::to_owned).unwrap_or_else(|| if p.icon.is_empty() { "mdi:view-dashboard".into() } else { p.icon.clone() });
+        let mode = if p.url_path == "home" { "home".to_string() } else { p.mode.clone() };
+        dashes.push(Dash { key, title, icon, show_in_sidebar: visible, mode });
     }
-    list.extend(others);
+    if dashes.is_empty() {
+        dashes.push(default_dash(default_title));
+    }
     let resources = c.call(json!({"type": "lovelace/resources"})).await.ok().and_then(|r| r.as_array().map(|a| a.len())).unwrap_or(0);
     with_store(&c.server_id, |s| {
-        s.dashboards = list.clone();
+        s.dashboards = dashes.clone();
         s.resources = resources;
+        s.panels = panels;
+        s.order = order;
+        s.hidden = hidden;
+        s.default_panel = default_panel;
     });
     save(&c.server_id);
-    Ok(list)
+    Ok(dashes)
 }
 
 /// Fetches dashboard `key`'s configuration. A dashboard Home Assistant generates gets
 /// `{"strategy": {"type": "original-states"}}`.
 pub async fn fetch_config(c: &Conn, key: &str) -> Result<Value, ApiError> {
+    if key == "home" {
+        // Home Assistant's Overview: generated, with the settings made in its editor.
+        let mut strategy = c.call(json!({"type": "frontend/get_system_data", "key": "home"})).await.ok().map(|r| r["value"].clone()).filter(|v| v.is_object()).unwrap_or_else(|| json!({}));
+        strategy["type"] = json!("home");
+        // The entities you use most (Home Assistant's usage prediction), for the favourites.
+        if let Ok(r) = c.call(json!({"type": "usage_prediction/common_control"})).await {
+            strategy["homectrl_common"] = r["entities"].clone();
+        }
+        if let Ok(r) = c.call(json!({"type": "energy/get_prefs"})).await {
+            let grid = r["energy_sources"].as_array().into_iter().flatten().any(|s| s["type"] == "grid" && (s["stat_energy_from"].is_string() || s["flow_from"].as_array().is_some_and(|f| !f.is_empty())));
+            strategy["homectrl_energy"] = json!(grid);
+        }
+        let cfg = json!({"strategy": strategy});
+        with_store(&c.server_id, |s| {
+            s.configs.insert(key.to_string(), cfg.clone());
+        });
+        save(&c.server_id);
+        return Ok(cfg);
+    }
     let mut msg = json!({"type": "lovelace/config", "force": false});
     if !key.is_empty() {
         msg["url_path"] = json!(key);

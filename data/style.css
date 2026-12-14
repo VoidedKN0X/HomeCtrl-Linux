@@ -1,6 +1,8 @@
 /* HomeCtrl: the Ctrl Tonal look of the Android Ctrl apps (CtrlTheme.kt, Island.kt, CtrlComponents.kt,
    SettingsKit.kt). Colours come from theme-dark.css / theme-light.css / theme-black.css. */
 
+/* Icons without a state colour: Home Assistant paints them blue, HomeCtrl in its accent (state colours below win). */
+.ha-row-icon, .ha-glance-item image, .ha-button-card image, .ha-entity-icon { color: color-mix(in srgb, var(--ctrl-accent-text) 70%, var(--window-fg-color)); }
 window, .background { background-color: var(--window-bg-color); }
 headerbar { min-height: 56px; box-shadow: none; }
 .dim-label, .muted { color: var(--ctrl-muted); opacity: 1; }
@@ -85,10 +87,6 @@ scale.hue highlight { background: transparent; }
 
 /* The floating tab bar (CtrlBottomBar): a pill only as wide as its tabs, 60 tall, 28 above the bottom,
    in the bar tone (42% see-through, solid with "Reduce transparency") with a thin edge and a soft shadow. */
-.ctrl-tabbar { margin: 0 20px 28px 20px; padding: 0 6px; min-height: 60px; border-radius: 999px; background: var(--ctrl-bar); border: 1px solid var(--ctrl-bar-edge); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
-button.ctrl-tab { min-width: 48px; min-height: 48px; padding: 0; margin: 6px 0; border-radius: 999px; background: transparent; color: var(--ctrl-muted); box-shadow: none; transition: background 200ms, color 200ms; }
-button.ctrl-tab.selected { background: var(--ctrl-tab-fill); color: var(--ctrl-tab-ink); padding: 0 18px; }
-.ctrl-tab-label { font-weight: 600; font-size: 14px; }
 
 /* Chips (CtrlChip, area filter) */
 .chips { margin: 2px 16px 6px 16px; }
@@ -273,3 +271,205 @@ image.hc-blue-grey { color: #607D8B; }
 image.hc-black { color: #000000; }
 .tile-icon.hc-white, .ha-light-button.hc-white { background: color-mix(in srgb, #FFFFFF 24%, transparent); color: #FFFFFF; }
 image.hc-white { color: #FFFFFF; }
+
+/* ---------------------------------------------------------------- Home Assistant's layout in the Ctrl look
+   The companion app's frame: a navigation drawer, Home Assistant's top bar with view tabs, sections
+   of 56 px rows 8 px apart, tiles, badges, headings, and the details sheet's big controls. */
+
+/* Top bar (hui-root: 56 px; hamburger or back arrow, title or tabs, actions) */
+.ha-toolbar { min-height: 56px; padding: 0 4px; background: var(--window-bg-color); border-bottom: 1px solid var(--ctrl-divider); }
+.ha-toolbar.sheet { border-bottom: none; background: transparent; }
+button.ha-bar-button, menubutton.ha-bar-button > button { min-width: 48px; min-height: 48px; padding: 0; margin: 0; border-radius: 999px; background: transparent; box-shadow: none; border: none; color: var(--window-fg-color); }
+button.ha-bar-button:hover, menubutton.ha-bar-button > button:hover { background: color-mix(in srgb, var(--window-fg-color) 8%, transparent); }
+button.ha-bar-button image, menubutton.ha-bar-button image { -gtk-icon-size: 24px; }
+.ha-main-title { font-size: 20px; font-weight: 400; margin-left: 8px; }
+.ha-breadcrumb { font-size: 12px; color: var(--ctrl-muted); margin-left: 8px; }
+.ha-menu-dot { min-width: 10px; min-height: 10px; border-radius: 999px; background: var(--ctrl-warning); margin: 9px 7px 0 0; }
+.ha-tabs { margin-left: 0; }
+button.ha-tab { min-height: 54px; min-width: 56px; padding: 0 16px; margin: 0; border-radius: 0; background: transparent; box-shadow: none; border: none; border-bottom: 2px solid transparent; color: var(--ctrl-muted); font-size: 14px; font-weight: 500; }
+button.ha-tab.icon-only { padding: 0 16px; }
+button.ha-tab image { -gtk-icon-size: 24px; }
+button.ha-tab.selected { color: var(--window-fg-color); border-bottom-color: var(--ctrl-accent-text); }
+button.ha-tab:hover { background: color-mix(in srgb, var(--window-fg-color) 5%, transparent); }
+popover.ha-menu > contents { padding: 6px 0; border-radius: 16px; background: var(--ctrl-raised); }
+popover.ha-menu modelbutton { min-height: 40px; padding: 0 16px; }
+popover.ha-menu modelbutton image { margin-right: 12px; -gtk-icon-size: 24px; color: var(--ctrl-muted); }
+
+/* Navigation drawer (ha-sidebar: 256 px, 40 px rows) */
+.ha-drawer { background: var(--ctrl-surface); }
+.ha-drawer-head { min-height: 56px; padding: 0 16px 0 20px; border-bottom: 1px solid var(--ctrl-divider); }
+.ha-drawer-title { font-size: 20px; font-weight: 400; }
+.ha-drawer-list { padding: 8px 0 4px 0; }
+.ha-drawer-list.bottom { border-top: 1px solid var(--ctrl-divider); padding: 8px 0 8px 0; }
+button.ha-drawer-item { min-height: 40px; margin: 0 12px 4px 4px; padding: 0 12px; border-radius: 12px; background: transparent; box-shadow: none; border: none; }
+button.ha-drawer-item:hover { background: color-mix(in srgb, var(--window-fg-color) 6%, transparent); }
+button.ha-drawer-item.selected { background: color-mix(in srgb, var(--accent-bg-color) 18%, transparent); }
+button.ha-drawer-item.selected .ha-drawer-label, button.ha-drawer-item.selected .ha-drawer-icon { color: var(--ctrl-accent-text); }
+.ha-drawer-icon { margin-right: 16px; color: var(--ctrl-muted); }
+.ha-drawer-label { font-size: 14px; font-weight: 500; }
+.ha-drawer-badge { min-width: 20px; min-height: 20px; padding: 0 5px; border-radius: 999px; background: var(--ctrl-warning); color: #000000; font-size: 12px; font-weight: 600; }
+button.ha-drawer-item.user { min-height: 48px; }
+.ha-user-badge { min-width: 40px; min-height: 40px; margin: 0 8px 0 -4px; border-radius: 999px; background: var(--ctrl-tab-fill); color: var(--ctrl-tab-ink); font-size: 16px; font-weight: 500; }
+
+/* Views and sections (8 px from the edges, 24 px between sections, 56 px rows 8 px apart) */
+.ha-view { margin: 0; }
+.ha-view-header.ha-text-only { padding: 0 8px; }
+.ha-section-heading { margin: 12px 16px 8px 16px; font-size: 16px; color: var(--ctrl-muted); }
+
+/* Cards (Ctrl surface, rounded) */
+.ha-card { padding: 16px; border-radius: 22px; background: var(--ctrl-surface); }
+.card-title { font-size: 24px; font-weight: 400; }
+.ha-card-header-small { font-size: 16px; }
+.ha-card-more { margin: 6px; }
+
+/* Tile card (56 px a row: 36 px icon in a rounded square, name and state) */
+.tile.ha-tile, .ha-tile { padding: 10px; min-height: 0; border-radius: 18px; background: var(--ctrl-surface); }
+.ha-tile.vertical { padding: 10px 6px; }
+.ha-tile button.tile-icon, .ha-tile .ha-tile-icon { min-width: 36px; min-height: 36px; border-radius: 12px; padding: 0; }
+.ha-tile button.tile-icon image { -gtk-icon-size: 24px; }
+.ha-tile .ha-tile-icon.plain { background: transparent; min-width: 36px; min-height: 36px; }
+.ha-tile .tile-name { font-size: 14px; font-weight: 500; }
+.ha-tile .tile-state { font-family: inherit; font-size: 12px; font-weight: 400; color: color-mix(in srgb, var(--window-fg-color) 80%, transparent); }
+.ha-tile .ha-feature { min-height: 42px; }
+.ha-tile .ha-feature scale.ha-slider trough { min-height: 42px; border-radius: 12px; background: var(--ctrl-raised); }
+.ha-tile .ha-feature scale.ha-slider highlight { min-height: 42px; border-radius: 12px; }
+.ha-tile .ha-feature scale.ha-slider slider { min-width: 6px; min-height: 22px; margin: 0; border-radius: 3px; border: none; background: #FFFFFF; }
+.ha-tile button.ha-feature-button { min-height: 42px; border-radius: 12px; background: var(--ctrl-raised); }
+
+/* Badges (36 px pills, centred) and headings */
+.ha-badge { min-height: 34px; padding: 0 12px 0 10px; border-radius: 999px; background: var(--ctrl-surface); border: 1px solid var(--ctrl-border); }
+.ha-badge-state { font-size: 12px; font-weight: 500; }
+.ha-badge-name { font-size: 10px; font-weight: 500; color: var(--ctrl-muted); }
+.ha-heading-badge { padding: 0; background: none; border: none; }
+.ha-heading-badge .ha-badge-state { font-size: 14px; font-weight: 400; color: var(--ctrl-muted); }
+.ha-heading-badge image { color: var(--ctrl-muted); }
+.ha-heading-button { min-height: 26px; padding: 0 10px; border-radius: 999px; background: var(--ctrl-raised); font-size: 14px; font-weight: 500; }
+.ha-heading { margin: 0 8px; min-height: 26px; }
+.ha-heading-text { font-size: 16px; font-weight: 400; letter-spacing: 0; }
+.ha-heading-subtitle { margin: 0 8px; min-height: 24px; }
+.ha-heading-subtitle-text { font-family: inherit; font-size: 14px; font-weight: 500; letter-spacing: 0; color: var(--ctrl-muted); }
+
+/* Entities card rows (40 px, icon, name, state on the right) */
+.ha-row { min-height: 40px; }
+.ha-row-name { font-size: 14px; }
+.ha-row-state { font-size: 14px; }
+.ha-state-row { min-height: 48px; }
+
+/* Summary cards, empty state */
+.ha-summary { min-height: 0; }
+.ha-empty-state { margin: 48px 24px; }
+.ha-empty-title { font-size: 22px; font-weight: 500; }
+.ha-media-item { padding: 8px; }
+.ha-media-thumb { border-radius: 12px; background: var(--ctrl-raised); }
+
+/* The details sheet: the big state, the big controls, the attributes */
+.ha-state-info { margin-top: 12px; }
+.ha-big-state { font-size: 44px; font-weight: 400; }
+.ha-state-when { font-size: 16px; font-weight: 500; color: color-mix(in srgb, var(--window-fg-color) 85%, transparent); }
+.ha-big-number { font-size: 52px; font-weight: 400; }
+.ha-dial-mode { font-size: 14px; font-weight: 500; }
+.ha-dial-current { font-size: 13px; color: var(--ctrl-muted); }
+button.ha-dial-button { min-width: 48px; min-height: 48px; padding: 0; border-radius: 999px; background: transparent; border: 1px solid var(--ctrl-highest); }
+.ha-mode-bar { padding: 6px; border-radius: 999px; background: var(--ctrl-raised); }
+button.ha-mode-button { min-width: 48px; min-height: 48px; padding: 0; border-radius: 999px; background: transparent; }
+button.ha-mode-button:checked { background: var(--ctrl-strong); color: var(--ctrl-on-strong); }
+button.ha-mode-button image { -gtk-icon-size: 24px; }
+.ha-expander { margin-top: 8px; }
+.ha-expander > title { min-height: 48px; padding: 0 4px; font-size: 16px; }
+.ha-thermostat-name { font-size: 14px; font-weight: 500; margin-top: 4px; }
+.ha-thermostat { padding: 12px 16px 16px 16px; }
+.ha-tile-icon.plain.hc-red, .ha-heading-button.hc-red { color: #F44336; }
+.ha-heading-button.hc-red { background: color-mix(in srgb, #F44336 22%, transparent); }
+.ha-tile-icon.plain.hc-pink, .ha-heading-button.hc-pink { color: #E91E63; }
+.ha-heading-button.hc-pink { background: color-mix(in srgb, #E91E63 22%, transparent); }
+.ha-tile-icon.plain.hc-purple, .ha-heading-button.hc-purple { color: #926BC7; }
+.ha-heading-button.hc-purple { background: color-mix(in srgb, #926BC7 22%, transparent); }
+.ha-tile-icon.plain.hc-deep-purple, .ha-heading-button.hc-deep-purple { color: #6E41AB; }
+.ha-heading-button.hc-deep-purple { background: color-mix(in srgb, #6E41AB 22%, transparent); }
+.ha-tile-icon.plain.hc-indigo, .ha-heading-button.hc-indigo { color: #3F51B5; }
+.ha-heading-button.hc-indigo { background: color-mix(in srgb, #3F51B5 22%, transparent); }
+.ha-tile-icon.plain.hc-blue, .ha-heading-button.hc-blue { color: #2196F3; }
+.ha-heading-button.hc-blue { background: color-mix(in srgb, #2196F3 22%, transparent); }
+.ha-tile-icon.plain.hc-light-blue, .ha-heading-button.hc-light-blue { color: #03A9F4; }
+.ha-heading-button.hc-light-blue { background: color-mix(in srgb, #03A9F4 22%, transparent); }
+.ha-tile-icon.plain.hc-cyan, .ha-heading-button.hc-cyan { color: #00BCD4; }
+.ha-heading-button.hc-cyan { background: color-mix(in srgb, #00BCD4 22%, transparent); }
+.ha-tile-icon.plain.hc-teal, .ha-heading-button.hc-teal { color: #009688; }
+.ha-heading-button.hc-teal { background: color-mix(in srgb, #009688 22%, transparent); }
+.ha-tile-icon.plain.hc-green, .ha-heading-button.hc-green { color: #4CAF50; }
+.ha-heading-button.hc-green { background: color-mix(in srgb, #4CAF50 22%, transparent); }
+.ha-tile-icon.plain.hc-light-green, .ha-heading-button.hc-light-green { color: #8BC34A; }
+.ha-heading-button.hc-light-green { background: color-mix(in srgb, #8BC34A 22%, transparent); }
+.ha-tile-icon.plain.hc-lime, .ha-heading-button.hc-lime { color: #CDDC39; }
+.ha-heading-button.hc-lime { background: color-mix(in srgb, #CDDC39 22%, transparent); }
+.ha-tile-icon.plain.hc-yellow, .ha-heading-button.hc-yellow { color: #FFEB3B; }
+.ha-heading-button.hc-yellow { background: color-mix(in srgb, #FFEB3B 22%, transparent); }
+.ha-tile-icon.plain.hc-amber, .ha-heading-button.hc-amber { color: #FFC107; }
+.ha-heading-button.hc-amber { background: color-mix(in srgb, #FFC107 22%, transparent); }
+.ha-tile-icon.plain.hc-orange, .ha-heading-button.hc-orange { color: #FF9800; }
+.ha-heading-button.hc-orange { background: color-mix(in srgb, #FF9800 22%, transparent); }
+.ha-tile-icon.plain.hc-deep-orange, .ha-heading-button.hc-deep-orange { color: #FF6F22; }
+.ha-heading-button.hc-deep-orange { background: color-mix(in srgb, #FF6F22 22%, transparent); }
+.ha-tile-icon.plain.hc-brown, .ha-heading-button.hc-brown { color: #795548; }
+.ha-heading-button.hc-brown { background: color-mix(in srgb, #795548 22%, transparent); }
+.ha-tile-icon.plain.hc-grey, .ha-heading-button.hc-grey { color: #9E9E9E; }
+.ha-heading-button.hc-grey { background: color-mix(in srgb, #9E9E9E 22%, transparent); }
+.ha-tile-icon.plain.hc-blue-grey, .ha-heading-button.hc-blue-grey { color: #607D8B; }
+.ha-heading-button.hc-blue-grey { background: color-mix(in srgb, #607D8B 22%, transparent); }
+.ha-tile-icon.plain.hc-black, .ha-heading-button.hc-black { color: #000000; }
+.ha-heading-button.hc-black { background: color-mix(in srgb, #000000 22%, transparent); }
+.ha-tile-icon.plain.hc-white, .ha-heading-button.hc-white { color: #FFFFFF; }
+.ha-heading-button.hc-white { background: color-mix(in srgb, #FFFFFF 22%, transparent); }
+.ha-tile button.tile-icon.plain { background: transparent; }
+.ha-tile .ha-feature-pill { border-radius: 12px; background: var(--ctrl-raised); }
+.ha-tile .ha-feature-pill button.ha-feature-button { background: transparent; min-width: 48px; }
+.ha-row-icon { min-width: 40px; }
+.ha-row-state { font-size: 14px; color: var(--window-fg-color); }
+.ha-glance-name { font-size: 14px; color: var(--window-fg-color); }
+.ha-glance-item .tile-state { font-family: inherit; font-size: 14px; color: var(--window-fg-color); }
+.ha-glance-item { padding: 8px 0; }
+.ha-alarm-chip { min-height: 36px; padding: 0 14px 0 10px; border-radius: 999px; background: var(--ctrl-raised); font-size: 14px; }
+.ha-alarm-chip.hc-grey { background: color-mix(in srgb, #9E9E9E 60%, transparent); color: #FFFFFF; }
+button.ha-control-button { min-height: 64px; padding: 8px 4px; border-radius: 16px; background: var(--ctrl-raised); font-size: 14px; font-weight: 500; }
+.ha-climate-caption { font-size: 14px; color: var(--ctrl-muted); }
+.ha-climate-current { font-size: 20px; font-weight: 500; }
+.ha-big-unit { font-size: 18px; font-weight: 400; }
+.ha-big-decimal { font-size: 22px; font-weight: 400; }
+button.ha-mode-chip { min-height: 56px; padding: 0 16px; border-radius: 16px; background: var(--ctrl-raised); }
+.ha-chip-title { font-size: 12px; color: var(--ctrl-muted); }
+.ha-chip-value { font-size: 16px; }
+button.ha-swatch { min-width: 40px; min-height: 40px; padding: 0; border-radius: 999px; border: none; }
+/* Icons in their state's colour; Home Assistant's blue for the rest, here the Ctrl accent */
+.ha-gauge-value { font-size: 36px; font-weight: 400; }
+.ha-gauge-name { font-size: 15px; }
+button.ha-dial-button.heat { border-color: #FF8100; }
+button.ha-dial-button.cool { border-color: #2B9AF9; }
+button.ha-mode-button.ha-mode-first:checked { background: var(--window-fg-color); color: var(--window-bg-color); }
+button.ha-swatch { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--window-fg-color) 15%, transparent); }
+
+/* A tile's brightness slider in the light's colour */
+.ha-tile .ha-feature scale.ha-slider.hc-red trough { background: color-mix(in srgb, #F44336 22%, var(--ctrl-surface)); } .ha-tile .ha-feature scale.ha-slider.hc-red highlight { background: #F44336; }
+.ha-tile .ha-feature scale.ha-slider.hc-pink trough { background: color-mix(in srgb, #E91E63 22%, var(--ctrl-surface)); } .ha-tile .ha-feature scale.ha-slider.hc-pink highlight { background: #E91E63; }
+.ha-tile .ha-feature scale.ha-slider.hc-purple trough { background: color-mix(in srgb, #926BC7 22%, var(--ctrl-surface)); } .ha-tile .ha-feature scale.ha-slider.hc-purple highlight { background: #926BC7; }
+.ha-tile .ha-feature scale.ha-slider.hc-deep-purple trough { background: color-mix(in srgb, #6E41AB 22%, var(--ctrl-surface)); } .ha-tile .ha-feature scale.ha-slider.hc-deep-purple highlight { background: #6E41AB; }
+.ha-tile .ha-feature scale.ha-slider.hc-indigo trough { background: color-mix(in srgb, #3F51B5 22%, var(--ctrl-surface)); } .ha-tile .ha-feature scale.ha-slider.hc-indigo highlight { background: #3F51B5; }
+.ha-tile .ha-feature scale.ha-slider.hc-blue trough { background: color-mix(in srgb, #2196F3 22%, var(--ctrl-surface)); } .ha-tile .ha-feature scale.ha-slider.hc-blue highlight { background: #2196F3; }
+.ha-tile .ha-feature scale.ha-slider.hc-light-blue trough { background: color-mix(in srgb, #03A9F4 22%, var(--ctrl-surface)); } .ha-tile .ha-feature scale.ha-slider.hc-light-blue highlight { background: #03A9F4; }
+.ha-tile .ha-feature scale.ha-slider.hc-cyan trough { background: color-mix(in srgb, #00BCD4 22%, var(--ctrl-surface)); } .ha-tile .ha-feature scale.ha-slider.hc-cyan highlight { background: #00BCD4; }
+.ha-tile .ha-feature scale.ha-slider.hc-teal trough { background: color-mix(in srgb, #009688 22%, var(--ctrl-surface)); } .ha-tile .ha-feature scale.ha-slider.hc-teal highlight { background: #009688; }
+.ha-tile .ha-feature scale.ha-slider.hc-green trough { background: color-mix(in srgb, #4CAF50 22%, var(--ctrl-surface)); } .ha-tile .ha-feature scale.ha-slider.hc-green highlight { background: #4CAF50; }
+.ha-tile .ha-feature scale.ha-slider.hc-light-green trough { background: color-mix(in srgb, #8BC34A 22%, var(--ctrl-surface)); } .ha-tile .ha-feature scale.ha-slider.hc-light-green highlight { background: #8BC34A; }
+.ha-tile .ha-feature scale.ha-slider.hc-lime trough { background: color-mix(in srgb, #CDDC39 22%, var(--ctrl-surface)); } .ha-tile .ha-feature scale.ha-slider.hc-lime highlight { background: #CDDC39; }
+.ha-tile .ha-feature scale.ha-slider.hc-yellow trough { background: color-mix(in srgb, #FFEB3B 22%, var(--ctrl-surface)); } .ha-tile .ha-feature scale.ha-slider.hc-yellow highlight { background: #FFEB3B; }
+.ha-tile .ha-feature scale.ha-slider.hc-amber trough { background: color-mix(in srgb, #FFC107 22%, var(--ctrl-surface)); } .ha-tile .ha-feature scale.ha-slider.hc-amber highlight { background: #FFC107; }
+.ha-tile .ha-feature scale.ha-slider.hc-orange trough { background: color-mix(in srgb, #FF9800 22%, var(--ctrl-surface)); } .ha-tile .ha-feature scale.ha-slider.hc-orange highlight { background: #FF9800; }
+.ha-tile .ha-feature scale.ha-slider.hc-deep-orange trough { background: color-mix(in srgb, #FF6F22 22%, var(--ctrl-surface)); } .ha-tile .ha-feature scale.ha-slider.hc-deep-orange highlight { background: #FF6F22; }
+.ha-tile .ha-feature scale.ha-slider.hc-brown trough { background: color-mix(in srgb, #795548 22%, var(--ctrl-surface)); } .ha-tile .ha-feature scale.ha-slider.hc-brown highlight { background: #795548; }
+.ha-tile .ha-feature scale.ha-slider.hc-grey trough { background: color-mix(in srgb, #9E9E9E 22%, var(--ctrl-surface)); } .ha-tile .ha-feature scale.ha-slider.hc-grey highlight { background: #9E9E9E; }
+.ha-tile .ha-feature scale.ha-slider.hc-blue-grey trough { background: color-mix(in srgb, #607D8B 22%, var(--ctrl-surface)); } .ha-tile .ha-feature scale.ha-slider.hc-blue-grey highlight { background: #607D8B; }
+.ha-tile .ha-feature scale.ha-slider.hc-white trough { background: color-mix(in srgb, #FFFFFF 22%, var(--ctrl-surface)); } .ha-tile .ha-feature scale.ha-slider.hc-white highlight { background: #FFFFFF; }
+.ha-tile .ha-feature-ranged .ha-feature-pill button.ha-feature-button { min-width: 26px; padding: 0; }
+.ha-tile .ha-feature-ranged { min-width: 0; }
+.ha-tile .ha-feature-ranged .ha-feature-pill { min-width: 0; }
+.ha-tile .ha-feature-ranged .ha-feature-pill button.ha-feature-button { min-width: 22px; }
+.ha-tile .ha-feature-ranged .ha-feature-value { font-size: 13px; }

@@ -63,6 +63,20 @@ pub struct Area {
     pub icon: Option<String>,
     /// A picture path on the server ("/api/image/serve/…").
     pub picture: Option<String>,
+    pub floor_id: Option<String>,
+    /// Its place in Home Assistant's list of areas (the order you gave them).
+    pub order: usize,
+    /// The sensors chosen for the area's temperature and humidity.
+    pub temperature: Option<String>,
+    pub humidity: Option<String>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Floor {
+    pub id: String,
+    pub name: String,
+    pub icon: Option<String>,
+    pub level: Option<i64>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -77,6 +91,8 @@ pub struct RegEntry {
     pub precision: Option<u64>,
     /// The icon set in Home Assistant ("mdi:lamp").
     pub icon: Option<String>,
+    /// The integration ("mobile_app", "hue").
+    pub platform: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -209,6 +225,7 @@ pub struct Conn {
     status: RefCell<Status>,
     pub entities: RefCell<HashMap<String, Entity>>,
     pub areas: RefCell<Vec<Area>>,
+    pub floors: RefCell<Vec<Floor>>,
     /// device id → (name, area id)
     pub devices: RefCell<HashMap<String, (String, Option<String>)>>,
     pub registry: RefCell<HashMap<String, RegEntry>>,
@@ -218,6 +235,8 @@ pub struct Conn {
     pub ha_version: RefCell<String>,
     /// The signed-in user (auth/current_user): id, name, is_admin.
     pub user: RefCell<Value>,
+    /// Home Assistant's icons per kind of entity (frontend/get_icons, entity_component).
+    pub icons: RefCell<Value>,
     loaded: Cell<bool>,
     out: RefCell<Option<tokio::sync::mpsc::UnboundedSender<String>>>,
     guard: RefCell<Option<rt::TaskGuard>>,
@@ -255,12 +274,14 @@ impl Conn {
             status: RefCell::new(Status::Connecting),
             entities: RefCell::new(HashMap::new()),
             areas: RefCell::new(vec![]),
+            floors: RefCell::new(vec![]),
             devices: RefCell::new(HashMap::new()),
             registry: RefCell::new(HashMap::new()),
             config: RefCell::new(Value::Null),
             notifications: RefCell::new(BTreeMap::new()),
             ha_version: RefCell::new(String::new()),
             user: RefCell::new(Value::Null),
+            icons: RefCell::new(Value::Null),
             loaded: Cell::new(false),
             out: RefCell::new(None),
             guard: RefCell::new(None),
@@ -502,7 +523,7 @@ impl Conn {
             }
         });
         let me = Rc::downgrade(self);
-        for ev in ["area_registry_updated", "device_registry_updated", "entity_registry_updated"] {
+        for ev in ["area_registry_updated", "floor_registry_updated", "device_registry_updated", "entity_registry_updated"] {
             let me = me.clone();
             self.subscribe(json!({"type": "subscribe_events", "event_type": ev}), move |_| {
                 if let Some(c) = me.upgrade() {
@@ -560,14 +581,27 @@ impl Conn {
 
     async fn load_registries(&self) {
         if let Ok(v) = self.call(json!({"type": "config/area_registry/list"})).await {
-            let mut areas: Vec<Area> = v.as_array().into_iter().flatten().map(|a| Area {
+            let mut areas: Vec<Area> = v.as_array().into_iter().flatten().enumerate().map(|(order, a)| Area {
+                order,
                 id: a["area_id"].as_str().unwrap_or("").into(),
                 name: a["name"].as_str().unwrap_or("").into(),
                 icon: a["icon"].as_str().map(str::to_owned),
                 picture: a["picture"].as_str().map(str::to_owned),
+                floor_id: a["floor_id"].as_str().map(str::to_owned),
+                temperature: a["temperature_entity_id"].as_str().map(str::to_owned),
+                humidity: a["humidity_entity_id"].as_str().map(str::to_owned),
             }).collect();
             areas.sort_by_key(|a| a.name.to_lowercase());
             self.areas.replace(areas);
+        }
+        if let Ok(v) = self.call(json!({"type": "config/floor_registry/list"})).await {
+            let floors: Vec<Floor> = v.as_array().into_iter().flatten().map(|f| Floor {
+                id: f["floor_id"].as_str().unwrap_or("").into(),
+                name: f["name"].as_str().unwrap_or("").into(),
+                icon: f["icon"].as_str().map(str::to_owned),
+                level: f["level"].as_i64(),
+            }).collect();
+            self.floors.replace(floors);
         }
         if let Ok(v) = self.call(json!({"type": "config/device_registry/list"})).await {
             let mut map = HashMap::new();
@@ -583,7 +617,7 @@ impl Conn {
             for e in v["entities"].as_array().into_iter().flatten() {
                 reg.insert(
                     e["ei"].as_str().unwrap_or("").to_string(),
-                    RegEntry { name: e["en"].as_str().map(str::to_owned), area_id: e["ai"].as_str().map(str::to_owned), device_id: e["di"].as_str().map(str::to_owned), hidden: e["hb"].as_bool().unwrap_or(false), category: e.get("ec").is_some_and(|c| !c.is_null()), precision: e["dp"].as_u64(), icon: e["ic"].as_str().map(str::to_owned) },
+                    RegEntry { name: e["en"].as_str().map(str::to_owned), area_id: e["ai"].as_str().map(str::to_owned), device_id: e["di"].as_str().map(str::to_owned), hidden: e["hb"].as_bool().unwrap_or(false), category: e.get("ec").is_some_and(|c| !c.is_null()), precision: e["dp"].as_u64(), icon: e["ic"].as_str().map(str::to_owned), platform: e["pl"].as_str().map(str::to_owned) },
                 );
             }
         } else if let Ok(v) = self.call(json!({"type": "config/entity_registry/list"})).await {
@@ -599,11 +633,22 @@ impl Conn {
                         category: !e["entity_category"].is_null(),
                         precision: e["options"]["sensor"]["display_precision"].as_u64().or(e["options"]["sensor"]["suggested_display_precision"].as_u64()),
                         icon: e["icon"].as_str().or(e["original_icon"].as_str()).map(str::to_owned),
+                        platform: e["platform"].as_str().map(str::to_owned),
                     },
                 );
             }
         }
         self.registry.replace(reg);
+        if self.icons.borrow().is_null() {
+            if let Ok(v) = self.call(json!({"type": "frontend/get_icons", "category": "entity_component"})).await {
+                self.icons.replace(v["resources"].clone());
+            }
+        }
+        if self.user.borrow().is_null() {
+            if let Ok(u) = self.call(json!({"type": "auth/current_user"})).await {
+                self.user.replace(u);
+            }
+        }
         emit(&self.server_id, &Change::Registry);
     }
 

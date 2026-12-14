@@ -8,6 +8,7 @@ mod data;
 mod fmt;
 mod i18n;
 mod live;
+mod home_strategy;
 mod lovelace;
 mod model;
 mod notify;
@@ -64,6 +65,7 @@ fn string_action(app: &adw::Application, name: &str, f: impl Fn(&adw::Applicatio
 fn main() -> gtk::glib::ExitCode {
     let _ = rt::rt();
     gio::resources_register_include!("homectrl.gresource").expect("bundled resources");
+    gio::resources_register_include!("mdi.gresource").expect("bundled icons");
     let app = adw::Application::builder().application_id(app_id()).flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE).build();
     app.connect_startup(|app| {
         // Icons ship inside the binary, so the phone's icon theme needn't have them.

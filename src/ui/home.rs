@@ -1,69 +1,139 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Home, Entities, Assist and Logbook on the floating tab bar (CtrlBottomBar: a pill as wide as its
-//! tabs; the selected tab shows its name next to its icon). The square button at the top right
-//! opens You; the bell opens Home Assistant's notifications.
+//! The app's frame, laid out like Home Assistant's companion app: a navigation drawer (the
+//! hamburger at the top left, or a swipe from the left edge) with Home Assistant's sidebar: your
+//! dashboards in the sidebar's order, Energy, Map, Activity, History, Media, To-do lists, and at the
+//! bottom Settings, Notifications and you. Each page has Home Assistant's top bar: the hamburger
+//! (or a back arrow), the title (or a dashboard's view tabs) and its actions.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 
 use adw::prelude::*;
 
 use crate::i18n::t;
 use crate::live::{self, Change, Status};
+use crate::lovelace::{self, Panel};
 use crate::ui::widgets;
 use crate::ui::window::Window;
 
-/// The square profile button with a small accent square while connected (CtrlAvatarButton).
-pub fn avatar(win: &Window) -> gtk::Widget {
+struct Shell {
+    win: Window,
+    split: adw::OverlaySplitView,
+    stack: gtk::Stack,
+    list: gtk::Box,
+    bottom: gtk::Box,
+    /// What the drawer shows as selected ("dash:<key>", "logbook", …).
+    selected: RefCell<String>,
+    /// Pages built so far, by name.
+    built: RefCell<HashMap<String, gtk::Widget>>,
+    /// Pages opened from the overflow menu (kept, so Assist keeps its conversation).
+    pushed: RefCell<HashMap<&'static str, adw::NavigationPage>>,
+}
+
+thread_local! {
+    static CURRENT: RefCell<Option<Rc<Shell>>> = const { RefCell::new(None) };
+    static REPAIRS: RefCell<usize> = const { RefCell::new(0) };
+    static REPAIRS_FETCHED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn current() -> Option<Rc<Shell>> {
+    CURRENT.with(|c| c.borrow().clone())
+}
+
+/// A round icon button of the top bar (Home Assistant's ha-icon-button).
+pub fn bar_button(icon: &str, tooltip: &str) -> gtk::Button {
+    let b = gtk::Button::builder().icon_name(icon).tooltip_text(tooltip).css_classes(["ha-bar-button"]).valign(gtk::Align::Center).build();
+    b.update_property(&[gtk::accessible::Property::Label(tooltip)]);
+    b
+}
+
+/// The hamburger that opens the drawer, with a dot while there are notifications or updates
+/// (ha-menu-button).
+pub fn menu_button() -> gtk::Widget {
     let o = gtk::Overlay::new();
-    let b = widgets::square_button("avatar-default-symbolic", t("You"));
+    let b = bar_button("mdi-menu-symbolic", t("Menu"));
     o.set_child(Some(&b));
-    let badge = gtk::Box::builder().css_classes(["avatar-badge"]).halign(gtk::Align::End).valign(gtk::Align::End).visible(false).build();
-    badge.set_margin_end(1);
-    badge.set_margin_bottom(1);
-    o.add_overlay(&badge);
+    let dot = gtk::Box::builder().css_classes(["ha-menu-dot"]).halign(gtk::Align::End).valign(gtk::Align::Start).visible(false).can_target(false).build();
+    o.add_overlay(&dot);
     let fill = {
-        let badge = badge.clone();
-        move || badge.set_visible(live::active().is_some_and(|c| c.connected()))
+        let dot = dot.clone();
+        move || dot.set_visible(notification_count() + settings_count() > 0)
     };
     fill();
     live::watch(&b, "", move |c| {
-        if let Change::Status = c {
+        if matches!(c, Change::Notifications | Change::Status | Change::Registry | Change::Entities(_)) {
             fill();
         }
     });
-    let w = win.clone();
-    b.connect_clicked(move |_| crate::ui::you::open(&w));
+    b.connect_clicked(|_| {
+        if let Some(s) = current() {
+            s.split.set_show_sidebar(!s.split.shows_sidebar());
+        }
+    });
     o.set_valign(gtk::Align::Center);
     o.upcast()
 }
 
-/// The bell with the number of Home Assistant notifications.
-pub fn bell(win: &Window) -> gtk::Widget {
-    let o = gtk::Overlay::new();
-    let b = widgets::square_button("preferences-system-notifications-symbolic", t("Notifications"));
-    o.set_child(Some(&b));
-    let count = gtk::Label::builder().css_classes(["count-badge"]).halign(gtk::Align::End).valign(gtk::Align::Start).visible(false).build();
-    o.add_overlay(&count);
-    let fill = {
-        let count = count.clone();
-        move || {
-            let n = live::active().map(|c| c.notifications.borrow().len()).unwrap_or(0);
-            count.set_label(&if n > 99 { "99+".to_string() } else { n.to_string() });
-            count.set_visible(n > 0);
-        }
-    };
-    fill();
-    live::watch(&b, "", move |c| {
-        if matches!(c, Change::Notifications | Change::Status) {
-            fill();
-        }
-    });
-    let w = win.clone();
-    b.connect_clicked(move |_| crate::ui::notifications::open(&w, None));
-    o.set_valign(gtk::Align::Center);
-    o.set_margin_end(6);
-    o.upcast()
+/// Home Assistant's top bar for a page: the hamburger, the title (or `centre`), and `actions`.
+pub fn top_bar(centre: &impl IsA<gtk::Widget>, actions: &gtk::Box) -> gtk::Box {
+    let bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    bar.add_css_class("ha-toolbar");
+    bar.append(&menu_button());
+    centre.set_hexpand(true);
+    bar.append(centre);
+    actions.add_css_class("ha-actions");
+    bar.append(actions);
+    bar
 }
 
-/// A connection problem, under the header of every tab.
+pub fn bar_title(text: &str) -> gtk::Label {
+    gtk::Label::builder().label(text).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["ha-main-title"]).build()
+}
+
+/// A pushed page with Home Assistant's back arrow, title and actions (subviews, search, Assist).
+pub fn sub_page(title: &str, content: &impl IsA<gtk::Widget>, actions: Option<&gtk::Box>) -> adw::NavigationPage {
+    let bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    bar.add_css_class("ha-toolbar");
+    let back = bar_button("mdi-arrow-left-symbolic", t("Back"));
+    bar.append(&back);
+    let tl = bar_title(title);
+    tl.set_hexpand(true);
+    bar.append(&tl);
+    if let Some(a) = actions {
+        a.add_css_class("ha-actions");
+        bar.append(a);
+    }
+    let tv = adw::ToolbarView::new();
+    tv.add_top_bar(&bar);
+    tv.set_content(Some(content));
+    let page = adw::NavigationPage::builder().title(if title.is_empty() { "HomeCtrl" } else { title }).child(&tv).build();
+    let p = page.clone();
+    back.connect_clicked(move |_| {
+        if let Some(nav) = p.parent().and_then(|w| w.downcast::<adw::NavigationView>().ok()) {
+            nav.pop();
+        } else if let Some(w) = Window::current() {
+            w.pop();
+        }
+    });
+    page
+}
+
+fn notification_count() -> usize {
+    live::active().map(|c| c.notifications.borrow().len()).unwrap_or(0)
+}
+
+/// Updates waiting and repairs, for the Settings badge (shown to admins, as in Home Assistant).
+fn settings_count() -> usize {
+    let Some(c) = live::active() else { return 0 };
+    if !c.is_admin() {
+        return 0;
+    }
+    let updates = c.entities.borrow().iter().filter(|(k, e)| k.starts_with("update.") && e.state == "on").count();
+    updates + REPAIRS.with(|r| *r.borrow())
+}
+
+/// A connection problem, under the top bar of every page.
 pub fn connection_banner(win: &Window) -> gtk::Box {
     let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let fill = {
@@ -109,104 +179,274 @@ pub fn connection_banner(win: &Window) -> gtk::Box {
     b
 }
 
-/// The floating tab bar (CtrlBottomBar): a pill only as wide as its tabs, centred, in the see-through
-/// bar tone with a thin edge and a soft shadow. The selected tab is a soft pill of a deeper accent tone
-/// with its icon and name; the others show just their icon (as in FilesCtrl).
-fn tab_bar(stack: &gtk::Stack, tabs: &[Tab]) -> gtk::Box {
-    let bar = gtk::Box::new(gtk::Orientation::Horizontal, 2);
-    bar.add_css_class("ctrl-tabbar");
-    bar.set_halign(gtk::Align::Center);
-    bar.set_valign(gtk::Align::End);
-    let mut parts: Vec<(&'static str, gtk::Button, gtk::Image, gtk::Label)> = vec![];
-    for tab in tabs {
-        let img = gtk::Image::from_icon_name(tab.icon);
-        let label = gtk::Label::builder().label(tab.title).css_classes(["ctrl-tab-label"]).build();
-        let inner = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        inner.set_halign(gtk::Align::Center);
-        inner.append(&img);
-        inner.append(&label);
-        let b = gtk::Button::builder().child(&inner).css_classes(["ctrl-tab"]).tooltip_text(tab.title).build();
-        b.update_property(&[gtk::accessible::Property::Label(tab.title)]);
-        let (st, n) = (stack.clone(), tab.name);
-        b.connect_clicked(move |_| {
-            if st.visible_child_name().as_deref() != Some(n) {
-                crate::app::haptic("button-pressed");
-            }
-            st.set_visible_child_name(n);
-        });
-        bar.append(&b);
-        parts.push((tab.name, b, img, label));
+/// What a sidebar page opens in HomeCtrl: a dashboard, one of HomeCtrl's pages, or the browser.
+fn target_of(p: &Panel) -> String {
+    match p.component.as_str() {
+        "lovelace" => format!("dash:{}", if p.url_path == "lovelace" { "" } else { &p.url_path }),
+        "home" => "dash:home".into(),
+        "energy" => "energy".into(),
+        "logbook" => "logbook".into(),
+        "history" => "history".into(),
+        "media-browser" => "media".into(),
+        "todo" => "todo".into(),
+        "calendar" => "calendar".into(),
+        _ => format!("web:{}", p.url_path),
     }
-    let update = move |st: &gtk::Stack| {
-        let cur = st.visible_child_name();
-        for (name, b, img, label) in &parts {
-            let sel = cur.as_deref() == Some(*name);
-            if sel {
-                b.add_css_class("selected");
-            } else {
-                b.remove_css_class("selected");
-            }
-            img.set_pixel_size(if sel { 18 } else { 20 });
-            label.set_visible(sel);
-            b.set_has_tooltip(!sel);
-        }
-    };
-    update(stack);
-    stack.connect_visible_child_name_notify(update);
-    bar
 }
 
-struct Tab {
-    name: &'static str,
-    title: &'static str,
-    icon: &'static str,
+fn panel_icon(p: &Panel) -> &'static str {
+    crate::ui::lovelace::look::mdi(if p.icon.is_empty() { "mdi:view-dashboard" } else { &p.icon }).unwrap_or("mdi-view-dashboard-symbolic")
+}
+
+fn drawer_row(icon: &str, title: &str, badge: usize, on: impl Fn() + 'static) -> gtk::Button {
+    let inner = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    inner.append(&gtk::Image::builder().icon_name(icon).pixel_size(24).css_classes(["ha-drawer-icon"]).build());
+    inner.append(&gtk::Label::builder().label(title).xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["ha-drawer-label"]).build());
+    if badge > 0 {
+        inner.append(&gtk::Label::builder().label(if badge > 99 { "99+".to_string() } else { badge.to_string() }).css_classes(["ha-drawer-badge"]).valign(gtk::Align::Center).build());
+    }
+    let b = gtk::Button::builder().child(&inner).css_classes(["ha-drawer-item"]).build();
+    b.update_property(&[gtk::accessible::Property::Label(title)]);
+    b.connect_clicked(move |_| on());
+    b
+}
+
+impl Shell {
+    /// Fills the drawer from the sidebar Home Assistant has for you.
+    fn fill_drawer(self: &Rc<Self>) {
+        widgets::clear(&self.list);
+        widgets::clear(&self.bottom);
+        let sid = crate::data::servers::active().map(|s| s.id).unwrap_or_default();
+        let mut panels = lovelace::sidebar(&sid);
+        if panels.is_empty() {
+            // Not fetched yet: the dashboards known, and Activity and History.
+            panels = lovelace::dashboards(&sid)
+                .into_iter()
+                .filter(|d| d.show_in_sidebar)
+                .map(|d| Panel { url_path: if d.key.is_empty() { "lovelace".into() } else { d.key.clone() }, component: if d.key == "home" { "home".into() } else { "lovelace".into() }, title: d.title, icon: d.icon, show_in_sidebar: true, default_visible: true, mode: d.mode })
+                .collect();
+            for (u, icon) in [("logbook", "mdi:format-list-bulleted-type"), ("history", "mdi:chart-box")] {
+                panels.push(Panel { url_path: u.into(), component: u.into(), title: u.into(), icon: icon.into(), show_in_sidebar: true, default_visible: true, mode: String::new() });
+            }
+        }
+        let dashes = lovelace::dashboards(&sid);
+        let sel = self.selected.borrow().clone();
+        for p in panels {
+            let target = target_of(&p);
+            let title = match p.component.as_str() {
+                "lovelace" if p.url_path != "lovelace" => dashes.iter().find(|d| d.key == p.url_path).map(|d| d.title.clone()).unwrap_or_else(|| lovelace::panel_title(&p)),
+                _ => lovelace::panel_title(&p),
+            };
+            let me = Rc::downgrade(self);
+            let t2 = target.clone();
+            let row = drawer_row(panel_icon(&p), &title, 0, move || {
+                if let Some(s) = me.upgrade() {
+                    s.open(&t2);
+                }
+            });
+            if target == sel {
+                row.add_css_class("selected");
+            }
+            self.list.append(&row);
+        }
+        // Settings (HomeCtrl's own and the server's), Home Assistant's notifications, and you.
+        let close = {
+            let me = Rc::downgrade(self);
+            move || {
+                if let Some(s) = me.upgrade() {
+                    s.split.set_show_sidebar(false);
+                }
+            }
+        };
+        let (w, c1) = (self.win.clone(), close.clone());
+        self.bottom.append(&drawer_row("mdi-cog-symbolic", t("Settings"), settings_count(), move || {
+            c1();
+            crate::ui::settings::open(&w);
+        }));
+        let (w, c2) = (self.win.clone(), close.clone());
+        self.bottom.append(&drawer_row("mdi-bell-symbolic", t("Notifications"), notification_count(), move || {
+            c2();
+            crate::ui::notifications::open(&w, None);
+        }));
+        let name = live::active().and_then(|c| c.user.borrow()["name"].as_str().map(str::to_owned)).filter(|n| !n.is_empty()).unwrap_or_else(|| t("You").to_string());
+        let inner = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let initial: String = name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
+        inner.append(&gtk::Label::builder().label(&initial).css_classes(["ha-user-badge"]).valign(gtk::Align::Center).halign(gtk::Align::Center).build());
+        inner.append(&gtk::Label::builder().label(&name).xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["ha-drawer-label"]).build());
+        let user = gtk::Button::builder().child(&inner).css_classes(["ha-drawer-item", "user"]).build();
+        user.update_property(&[gtk::accessible::Property::Label(t("You"))]);
+        let (w, c3) = (self.win.clone(), close);
+        user.connect_clicked(move |_| {
+            c3();
+            crate::ui::you::open(&w);
+        });
+        self.bottom.append(&user);
+    }
+
+    /// Opens a page of the drawer: "dash:<key>", "logbook", "history", "energy", "media", "todo",
+    /// "calendar", or "web:<path>" (in the browser).
+    fn open(self: &Rc<Self>, target: &str) {
+        self.split.set_show_sidebar(false);
+        if let Some(path) = target.strip_prefix("web:") {
+            crate::ui::lovelace::action::open_link(&self.win, &format!("/{path}"));
+            return;
+        }
+        self.win.nav().pop_to_tag("home");
+        let name = if target.starts_with("dash:") { "dash" } else { target };
+        if !self.built.borrow().contains_key(name) {
+            let w = self.build(name);
+            self.stack.add_named(&w, Some(name));
+            self.built.borrow_mut().insert(name.to_string(), w);
+        }
+        self.stack.set_visible_child_name(name);
+        if let Some(key) = target.strip_prefix("dash:") {
+            crate::ui::lovelace::show(key);
+        }
+        self.selected.replace(target.to_string());
+        self.fill_drawer();
+    }
+
+    fn build(self: &Rc<Self>, name: &str) -> gtk::Widget {
+        if name == "dash" {
+            return crate::ui::lovelace::tab(&self.win);
+        }
+        let actions = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let (title, content): (&str, gtk::Widget) = match name {
+            "logbook" => (t("Activity"), crate::ui::logbook::tab(&self.win, &actions)),
+            "history" => (t("History"), crate::ui::panels::history(&self.win, &actions)),
+            "energy" => (t("Energy"), crate::ui::panels::energy(&self.win, &actions)),
+            "media" => (t("Media"), crate::ui::panels::media(&self.win, &actions)),
+            "todo" => (t("To-do lists"), crate::ui::panels::todo(&self.win, &actions)),
+            "calendar" => (t("Calendar"), crate::ui::panels::calendar(&self.win, &actions)),
+            _ => ("", gtk::Box::new(gtk::Orientation::Vertical, 0).upcast()),
+        };
+        let tv = adw::ToolbarView::new();
+        tv.add_top_bar(&top_bar(&bar_title(title), &actions));
+        let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        body.append(&connection_banner(&self.win));
+        content.set_vexpand(true);
+        body.append(&content);
+        tv.set_content(Some(&body));
+        tv.upcast()
+    }
+}
+
+/// Opens a page of the drawer by name ("home" for the dashboards, "logbook", "history", …),
+/// "entities" (search) or "assist".
+pub fn select(name: &str) {
+    let Some(s) = current() else { return };
+    match name {
+        "home" | "dash" => {
+            let key = crate::ui::lovelace::current_key();
+            s.open(&format!("dash:{key}"));
+        }
+        "entities" | "search" => open_search(&s.win),
+        "assist" => open_assist(&s.win),
+        other => s.open(other),
+    }
+}
+
+/// Marks a dashboard as the drawer's selected page (after a navigation inside the dashboards).
+pub fn mark_dashboard(key: &str) {
+    if let Some(s) = current() {
+        let target = format!("dash:{key}");
+        if *s.selected.borrow() != target && s.stack.visible_child_name().as_deref() == Some("dash") {
+            s.selected.replace(target);
+            s.fill_drawer();
+        }
+    }
+}
+
+fn open_pushed(win: &Window, which: &'static str, title: &str, build: impl FnOnce(&gtk::Box) -> gtk::Widget) {
+    let Some(s) = current() else { return };
+    let kept = s.pushed.borrow().get(which).cloned();
+    if let Some(p) = kept {
+        if p.parent().is_none() {
+            win.push(&p);
+        }
+        return;
+    }
+    let actions = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    let content = build(&actions);
+    let page = sub_page(title, &content, Some(&actions));
+    s.pushed.borrow_mut().insert(which, page.clone());
+    win.push(&page);
+}
+
+/// "Search Home Assistant": every entity, searchable (Home Assistant's quick bar).
+pub fn open_search(win: &Window) {
+    let w = win.clone();
+    open_pushed(win, "search", t("Search Home Assistant"), move |_| crate::ui::entities::tab(&w));
+}
+
+/// Assist, as its own page (Home Assistant opens it as a dialog).
+pub fn open_assist(win: &Window) {
+    let w = win.clone();
+    open_pushed(win, "assist", t("Assist"), move |a| crate::ui::assist::tab(&w, a));
 }
 
 pub fn page(win: &Window) -> adw::NavigationPage {
-    let tabs = [
-        Tab { name: "home", title: t("Home"), icon: "homectrl-home-symbolic" },
-        Tab { name: "entities", title: t("Entities"), icon: "view-grid-symbolic" },
-        Tab { name: "assist", title: t("Assist"), icon: "homectrl-assist-symbolic" },
-        Tab { name: "logbook", title: t("Logbook"), icon: "view-list-bullet-symbolic" },
-    ];
-    let stack = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(150).build();
-    for tab in &tabs {
-        let h = widgets::tab_header();
-        h.pack_end(&avatar(win));
-        let content = match tab.name {
-            "home" => {
-                h.pack_end(&bell(win));
-                crate::ui::lovelace::tab(win, &h)
+    let stack = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(120).vexpand(true).build();
+    // The drawer: "Home Assistant", the pages, and Settings, Notifications and you at the bottom.
+    let drawer = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    drawer.add_css_class("ha-drawer");
+    let head = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    head.add_css_class("ha-drawer-head");
+    head.append(&gtk::Label::builder().label("Home Assistant").xalign(0.0).hexpand(true).css_classes(["ha-drawer-title"]).build());
+    drawer.append(&head);
+    let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    list.add_css_class("ha-drawer-list");
+    drawer.append(&gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(&list).build());
+    let bottom = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    bottom.add_css_class("ha-drawer-list");
+    bottom.add_css_class("bottom");
+    drawer.append(&bottom);
+    let split = adw::OverlaySplitView::builder().collapsed(true).show_sidebar(false).enable_show_gesture(true).enable_hide_gesture(true).max_sidebar_width(256.0).min_sidebar_width(256.0).sidebar(&drawer).content(&stack).build();
+    let shell = Rc::new(Shell { win: win.clone(), split: split.clone(), stack, list, bottom, selected: RefCell::new(String::new()), built: RefCell::new(HashMap::new()), pushed: RefCell::new(HashMap::new()) });
+    CURRENT.with(|c| c.replace(Some(shell.clone())));
+    // The dashboards first, as Home Assistant opens.
+    let w = shell.build("dash");
+    shell.stack.add_named(&w, Some("dash"));
+    shell.built.borrow_mut().insert("dash".into(), w);
+    shell.selected.replace(format!("dash:{}", crate::ui::lovelace::current_key()));
+    shell.fill_drawer();
+    {
+        let me = Rc::downgrade(&shell);
+        live::watch(&split, "", move |c| {
+            let Some(s) = me.upgrade() else { return };
+            // Repairs are counted once it's known you're an admin (after the registries).
+            if matches!(c, Change::Status | Change::Registry) && live::active().is_some_and(|c| c.connected() && c.is_admin()) && !REPAIRS_FETCHED.with(|f| f.replace(true)) {
+                fetch_repairs();
             }
-            "entities" => crate::ui::entities::tab(win, &h),
-            "assist" => crate::ui::assist::tab(win, &h),
-            _ => crate::ui::logbook::tab(win, &h),
-        };
-        let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        body.append(&connection_banner(win));
-        body.append(&content);
-        content.set_vexpand(true);
-        let tv = adw::ToolbarView::new();
-        tv.add_top_bar(&h);
-        tv.set_content(Some(&body));
-        stack.add_named(&tv, Some(tab.name));
+            if let Change::Status = c {
+                if live::active().is_none_or(|c| !c.connected()) {
+                    REPAIRS_FETCHED.with(|f| f.set(false));
+                }
+            }
+            if matches!(c, Change::Notifications | Change::Registry | Change::Status | Change::Lovelace(_)) {
+                s.fill_drawer();
+            }
+        });
     }
-    let bar = tab_bar(&stack, &tabs);
     {
         let w = win.clone();
-        stack.connect_visible_child_notify(move |_| gtk::prelude::GtkWindowExt::set_focus(w.widget(), None::<&gtk::Widget>));
+        split.connect_show_sidebar_notify(move |sp| {
+            if sp.shows_sidebar() {
+                if let Some(s) = current() {
+                    s.fill_drawer();
+                }
+                gtk::prelude::GtkWindowExt::set_focus(w.widget(), None::<&gtk::Widget>);
+            }
+        });
     }
-    let overlay = gtk::Overlay::new();
-    overlay.set_child(Some(&stack));
-    overlay.add_overlay(&bar);
-    win.set_tabs(Some(stack.clone()));
-    {
-        let w = win.clone();
-        gtk::glib::idle_add_local_once(move || gtk::prelude::GtkWindowExt::set_focus(w.widget(), None::<&gtk::Widget>));
-    }
-    // For checking screens on a device: HOMECTRL_TAB=entities, HOMECTRL_PAGE=you|settings|entity/light.x|…
+    // For checking screens on a device: HOMECTRL_TAB=logbook|history|…, HOMECTRL_DRAWER=1,
+    // HOMECTRL_PAGE=you|settings|entity/light.x|…
     if let Ok(tab) = std::env::var("HOMECTRL_TAB") {
-        stack.set_visible_child_name(&tab);
+        gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(600), move || select(&tab));
+    }
+    if std::env::var("HOMECTRL_DRAWER").is_ok_and(|v| v == "1") {
+        let s = split.clone();
+        gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(2500), move || s.set_show_sidebar(true));
     }
     if let Ok(p) = std::env::var("HOMECTRL_PAGE") {
         let w = win.clone();
@@ -219,10 +459,10 @@ pub fn page(win: &Window) -> adw::NavigationPage {
     // HOMECTRL_SCROLL=<px> scrolls the screen on top down that far once it's loaded.
     if let Some(px) = std::env::var("HOMECTRL_SCROLL").ok().and_then(|v| v.parse::<f64>().ok()) {
         let w = win.clone();
-        gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(3000), move || {
+        gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(3500), move || {
             fn find(w: &gtk::Widget) -> Option<gtk::ScrolledWindow> {
                 if let Some(s) = w.downcast_ref::<gtk::ScrolledWindow>() {
-                    if s.vscrollbar_policy() != gtk::PolicyType::Never && s.is_mapped() {
+                    if s.vscrollbar_policy() != gtk::PolicyType::Never && s.is_mapped() && s.vadjustment().upper() > s.vadjustment().page_size() + 1.0 {
                         return Some(s.clone());
                     }
                 }
@@ -244,5 +484,27 @@ pub fn page(win: &Window) -> adw::NavigationPage {
             }
         });
     }
-    adw::NavigationPage::builder().title("HomeCtrl").tag("home").child(&overlay).build()
+    adw::NavigationPage::builder().title("HomeCtrl").tag("home").child(&split).build()
+}
+
+/// Counts Home Assistant's repairs (for the Settings badge, as its sidebar does for admins).
+fn fetch_repairs() {
+    let Some(c) = live::active() else { return };
+    if !c.is_admin() {
+        return;
+    }
+    crate::rt::spawn_local(async move {
+        if let Ok(v) = c.call(serde_json::json!({"type": "repairs/list_issues"})).await {
+            let n = v["issues"].as_array().map(|a| a.iter().filter(|i| i["ignored"].as_bool() != Some(true)).count()).unwrap_or(0);
+            REPAIRS.with(|r| r.replace(n));
+            if let Some(s) = current() {
+                s.fill_drawer();
+            }
+        }
+    });
+}
+
+/// Home Assistant's repairs not ignored (admins only; 0 until fetched).
+pub fn repairs_count() -> usize {
+    REPAIRS.with(|r| *r.borrow())
 }

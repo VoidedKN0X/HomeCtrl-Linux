@@ -71,3 +71,8 @@ pub fn relative(ts: f64) -> String {
     format!("{} {}", day(ts), clock(ts))
 }
 
+
+/// A number with `decimals` decimals, as Home Assistant formats it in summaries ("15.6").
+pub fn number(v: f64, decimals: usize) -> String {
+    format!("{v:.decimals$}")
+}

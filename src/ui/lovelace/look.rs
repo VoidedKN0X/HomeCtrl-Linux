@@ -164,8 +164,21 @@ pub fn paint(w: &impl gtk::prelude::IsA<gtk::Widget>, class: Option<&str>) {
     }
 }
 
-/// The phone's nearest icon for a Material Design Icon name ("mdi:ceiling-light").
+include!(concat!(env!("OUT_DIR"), "/mdi_names.rs"));
+
+/// The bundled Material Design Icon of that name ("mdi:sofa" → "mdi-sofa-symbolic").
+pub fn bundled(name: &str) -> Option<&'static str> {
+    let n = name.strip_prefix("mdi:").or_else(|| name.strip_prefix("hass:"))?;
+    let want = format!("mdi-{n}-symbolic");
+    MDI.binary_search(&want.as_str()).ok().map(|i| MDI[i])
+}
+
+/// The icon for a Material Design Icons name: the same icon when it's bundled, else the closest
+/// icon HomeCtrl has.
 pub fn mdi(name: &str) -> Option<&'static str> {
+    if let Some(b) = bundled(name) {
+        return Some(b);
+    }
     let n = name.strip_prefix("mdi:").or_else(|| name.strip_prefix("hass:"))?;
     // Whole words of the name ("cart" isn't a car); words with a dash match as a part.
     let tokens: Vec<&str> = n.split('-').collect();
@@ -327,6 +340,15 @@ pub fn entity_icon(c: &Conn, e: &Entity, configured: Option<&str>) -> &'static s
     if let Some(i) = configured.and_then(mdi) {
         return i;
     }
+    // As Home Assistant picks it: the entity's own icon, else the icon its kind has for this state
+    // (the server's icon translations), when that icon is bundled.
+    let reg = c.registry.borrow().get(&e.id).and_then(|r| r.icon.clone());
+    if let Some(i) = e.attr_str("icon").or(reg.as_deref()).and_then(bundled) {
+        return i;
+    }
+    if let Some(i) = ha_icon(c, e).and_then(|n| bundled(&n)) {
+        return i;
+    }
     // The state matters more than a fixed icon for these (open/closed, locked/unlocked).
     if !matches!(e.domain(), "lock" | "cover" | "binary_sensor" | "alarm_control_panel" | "weather" | "sun") {
         let reg = c.registry.borrow().get(&e.id).and_then(|r| r.icon.clone());
@@ -335,6 +357,33 @@ pub fn entity_icon(c: &Conn, e: &Entity, configured: Option<&str>) -> &'static s
         }
     }
     model::icon(e)
+}
+
+/// The icon Home Assistant's icon translations give an entity's kind (and device class) for its
+/// state: `state`, a numeric `range` (battery levels), else `default`.
+pub fn ha_icon(c: &Conn, e: &Entity) -> Option<String> {
+    let icons = c.icons.borrow();
+    let dom = &icons[e.domain()];
+    if dom.is_null() {
+        return None;
+    }
+    let dc = e.device_class();
+    let entry = if !dc.is_empty() && dom[dc].is_object() { &dom[dc] } else { &dom["_"] };
+    let state = match e.domain() {
+        // Climate shows its HVAC mode; people and trackers home or away.
+        _ => e.state.as_str(),
+    };
+    if let Some(i) = entry["state"][state].as_str() {
+        return Some(i.to_string());
+    }
+    if let (Some(r), Ok(v)) = (entry["range"].as_object(), e.state.parse::<f64>()) {
+        let mut steps: Vec<(f64, &str)> = r.iter().filter_map(|(k, i)| Some((k.parse::<f64>().ok()?, i.as_str()?))).collect();
+        steps.sort_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((_, i)) = steps.iter().rev().find(|(k, _)| v >= *k).or(steps.first()) {
+            return Some(i.to_string());
+        }
+    }
+    entry["default"].as_str().or(dom["_"]["default"].as_str()).map(str::to_owned)
 }
 
 #[cfg(test)]
@@ -352,10 +401,12 @@ mod tests {
 
     #[test]
     fn icons() {
-        assert_eq!(mdi("mdi:ceiling-light"), Some("homectrl-light-symbolic"));
-        assert_eq!(mdi("mdi:weather-lightning"), Some("weather-storm-symbolic"));
-        assert_eq!(mdi("mdi:sofa"), Some("homectrl-home-symbolic"));
-        assert_eq!(mdi("mdi:lock-open-variant"), Some("homectrl-lock-open-symbolic"));
+        // Bundled Material Design Icons are used as they are.
+        assert_eq!(mdi("mdi:sofa"), Some("mdi-sofa-symbolic"));
+        assert_eq!(mdi("mdi:lock-open-variant"), Some("mdi-lock-open-variant-symbolic"));
+        // Others get the closest icon HomeCtrl has.
+        assert_eq!(mdi("mdi:ceiling-light-zz"), Some("homectrl-light-symbolic"));
+        assert_eq!(mdi("mdi:weather-lightning-zz"), Some("weather-storm-symbolic"));
         assert_eq!(mdi("mdi:zzzz"), None);
         assert_eq!(mdi("sofa"), None);
     }

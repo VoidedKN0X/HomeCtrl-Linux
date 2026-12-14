@@ -89,11 +89,9 @@ pub fn entity_row(win: &Window, id: &str, subtitle_area: bool) -> adw::ActionRow
     r
 }
 
-pub fn tab(win: &Window, header: &adw::HeaderBar) -> gtk::Widget {
-    let _ = header;
+pub fn tab(win: &Window) -> gtk::Widget {
     let col = widgets::column();
-    col.set_margin_bottom(widgets::BOTTOM_CLEARANCE);
-    col.append(&widgets::page_title(t("Entities")));
+    col.set_margin_top(8);
     let search = gtk::SearchEntry::builder().placeholder_text(t("Search entities")).margin_start(16).margin_end(16).margin_bottom(8).build();
     col.append(&search);
     let chips = gtk::Box::new(gtk::Orientation::Horizontal, 8);
@@ -202,7 +200,7 @@ thread_local! {
 
 /// Opens Entities with the search field focused ("search" target, desktop action).
 pub fn focus_search(win: &Window) {
-    win.select_tab("entities");
+    crate::ui::home::open_search(win);
     if let Some(s) = SEARCH.with(|s| s.borrow().clone()) {
         s.grab_focus();
     }

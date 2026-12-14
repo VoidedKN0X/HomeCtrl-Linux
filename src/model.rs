@@ -263,7 +263,7 @@ pub fn state_text(e: &Entity) -> String {
                 _ => return s.to_string(),
             };
             match e.attr_f64("current_position") {
-                Some(p) if s == "open" && p < 100.0 => format!("{base} · {p:.0} %"),
+                Some(p) if s == "open" && p < 100.0 => format!("{base} · {}", percent(&format!("{p:.0}"))),
                 _ => base.into(),
             }
         }
@@ -280,7 +280,7 @@ pub fn state_text(e: &Entity) -> String {
         "light" => {
             if s == "on" {
                 match e.attr_f64("brightness") {
-                    Some(b) => format!("{} %", (b / 255.0 * 100.0).round()),
+                    Some(b) => percent(&format!("{}", (b / 255.0 * 100.0).round())),
                     None => t("On").into(),
                 }
             } else {
@@ -290,7 +290,7 @@ pub fn state_text(e: &Entity) -> String {
         "fan" => {
             if s == "on" {
                 match e.attr_f64("percentage") {
-                    Some(p) if p > 0.0 => format!("{p:.0} %"),
+                    Some(p) if p > 0.0 => percent(&format!("{p:.0}")),
                     _ => t("On").into(),
                 }
             } else {
@@ -493,6 +493,12 @@ fn temp(v: f64) -> String {
 }
 
 /// A sensor's value with its unit, its timestamp as a time, or its text.
+/// A percentage as Home Assistant writes it in the app's language: "54%" in English and Dutch,
+/// "54 %" in French and German.
+pub fn percent(n: &str) -> String {
+    if matches!(crate::i18n::language(), "fr" | "de") { format!("{n} %") } else { format!("{n}%") }
+}
+
 pub fn number_with_unit(e: &Entity) -> String {
     if e.device_class() == "timestamp" {
         if let Some(ts) = crate::api::ha::parse_time(&e.state) {
@@ -507,12 +513,12 @@ pub fn number_with_unit(e: &Entity) -> String {
                 if crate::i18n::language() != "en" {
                     s = s.replace('.', ",");
                 }
-                return if unit.is_empty() { s } else if unit == "%" { format!("{s} %") } else { format!("{s} {unit}") };
+                return if unit.is_empty() { s } else if unit == "%" { percent(&s) } else { format!("{s} {unit}") };
             }
             if unit.is_empty() {
                 trim_num(v)
             } else if unit == "%" {
-                format!("{} %", trim_num(v))
+                percent(&trim_num(v))
             } else {
                 format!("{} {unit}", trim_num(v))
             }

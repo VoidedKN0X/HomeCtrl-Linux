@@ -27,12 +27,11 @@ fn bubble(text: &str, me: bool) -> gtk::Box {
     row
 }
 
-pub fn tab(win: &Window, header: &adw::HeaderBar) -> gtk::Widget {
+pub fn tab(win: &Window, header: &gtk::Box) -> gtk::Widget {
     let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let list = gtk::Box::new(gtk::Orientation::Vertical, 10);
     list.set_margin_bottom(16);
     let col = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    col.append(&widgets::page_title(t("Assist")));
     let agent_label = gtk::Label::builder().css_classes(["page-subtitle"]).xalign(0.0).build();
     col.append(&agent_label);
     col.append(&list);
@@ -129,8 +128,7 @@ pub fn tab(win: &Window, header: &adw::HeaderBar) -> gtk::Widget {
         send.connect_clicked(move |_| ask(e2.text().to_string()));
     }
     // New conversation and agent choice.
-    let new_b = widgets::square_button("document-new-symbolic", t("New conversation"));
-    new_b.set_margin_end(6);
+    let new_b = crate::ui::home::bar_button("mdi-plus-symbolic", t("New conversation"));
     {
         let (list, empty, conv) = (list.clone(), empty.clone(), conv.clone());
         new_b.connect_clicked(move |_| {
@@ -145,8 +143,7 @@ pub fn tab(win: &Window, header: &adw::HeaderBar) -> gtk::Widget {
             empty.set_visible(true);
         });
     }
-    let agent_b = widgets::square_button("homectrl-assist-symbolic", t("Assistant"));
-    agent_b.set_margin_end(6);
+    let agent_b = crate::ui::home::bar_button("mdi-dots-vertical-symbolic", t("Assistant"));
     {
         let (w, agents, show_agent, conv) = (win.clone(), agents.clone(), show_agent.clone(), conv.clone());
         agent_b.connect_clicked(move |_| {
@@ -173,8 +170,8 @@ pub fn tab(win: &Window, header: &adw::HeaderBar) -> gtk::Widget {
             });
         });
     }
-    header.pack_end(&agent_b);
-    header.pack_end(&new_b);
+    header.append(&new_b);
+    header.append(&agent_b);
     ASK.with(|a| a.replace(Some(ask)));
     root.upcast()
 }

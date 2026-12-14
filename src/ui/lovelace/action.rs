@@ -70,6 +70,11 @@ pub fn toggle(ctx: &Rc<Ctx>, id: &str) {
 
 /// Opens a link: on the server for a path, else in the browser.
 pub fn open_url(ctx: &Rc<Ctx>, url: &str) {
+    open_link(&ctx.win, url);
+}
+
+/// Opens a link in the browser; a path is on the server.
+pub fn open_link(win: &crate::ui::window::Window, url: &str) {
     let full = if url.starts_with('/') {
         match live::active().and_then(|c| c.session().current_base()) {
             Some(b) => b.join(url.trim_start_matches('/')).map(|u| u.to_string()).unwrap_or_default(),
@@ -81,8 +86,8 @@ pub fn open_url(ctx: &Rc<Ctx>, url: &str) {
     if full.is_empty() {
         return;
     }
-    let w = ctx.win.clone();
-    gtk::UriLauncher::new(&full).launch(Some(ctx.win.widget()), gtk::gio::Cancellable::NONE, move |r| {
+    let w = win.clone();
+    gtk::UriLauncher::new(&full).launch(Some(win.widget()), gtk::gio::Cancellable::NONE, move |r| {
         if r.is_err() {
             w.toast(t("Couldn't open the link"));
         }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The one window: a navigation stack (tabs at the bottom, pushed screens on top), toasts, and the
+//! The one window: a navigation stack (the drawer's pages, pushed screens on top), toasts, and the
 //! app lock watching when you leave and come back.
 
 use std::cell::RefCell;
@@ -16,7 +16,6 @@ struct Inner {
     win: adw::ApplicationWindow,
     nav: adw::NavigationView,
     toasts: adw::ToastOverlay,
-    tabs: RefCell<Option<gtk::Stack>>,
     /// The server the window is connected to ("ui" user of its connection).
     using: RefCell<Option<String>>,
 }
@@ -31,6 +30,10 @@ impl Window {
         let toasts = adw::ToastOverlay::new();
         toasts.set_child(Some(&nav));
         let win = adw::ApplicationWindow::builder().application(app).title("HomeCtrl").icon_name(crate::APP_ICON).default_width(400).default_height(800).width_request(360).height_request(294).content(&toasts).build();
+        // For screenshots on a PC: HOMECTRL_SIZE=360x780.
+        if let Some((w, h)) = std::env::var("HOMECTRL_SIZE").ok().and_then(|v| v.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))) {
+            win.set_default_size(w, h);
+        }
         // With something running in the background, closing the window keeps HomeCtrl running.
         win.connect_close_request(|w| {
             if let Some(me) = Window::current() {
@@ -59,7 +62,7 @@ impl Window {
                 crate::ui::lock::on_background();
             }
         });
-        let this = Self(Rc::new(Inner { win, nav, toasts, tabs: RefCell::new(None), using: RefCell::new(None) }));
+        let this = Self(Rc::new(Inner { win, nav, toasts, using: RefCell::new(None) }));
         CURRENT.with(|c| c.replace(Some(this.clone())));
         this
     }
@@ -87,15 +90,11 @@ impl Window {
         toast.set_timeout(4);
         self.0.toasts.add_toast(toast);
     }
-    pub fn set_tabs(&self, s: Option<gtk::Stack>) {
-        self.0.tabs.replace(s);
-    }
-    /// Shows a main tab ("home", "entities", "assist", "logbook"), closing pushed screens.
+    /// Shows a page of the drawer ("home", "logbook", "history", …) or "entities" (search) or
+    /// "assist", closing pushed screens.
     pub fn select_tab(&self, name: &str) {
         self.0.nav.pop_to_tag("home");
-        if let Some(s) = self.0.tabs.borrow().as_ref() {
-            s.set_visible_child_name(name);
-        }
+        crate::ui::home::select(name);
     }
 
     /// Connects (as the window) to server `id`, letting go of the one before.
@@ -152,7 +151,6 @@ impl Window {
         match servers::active() {
             Some(s) if s.signed_in() => self.0.nav.replace(&[crate::ui::home::page(self)]),
             _ => {
-                self.set_tabs(None);
                 self.0.nav.replace(&[crate::ui::signin::welcome(self)]);
             }
         }

@@ -110,12 +110,18 @@ fn state_content(e: &Entity, cfg: &Value) -> String {
     let items: Vec<String> = match &cfg["state_content"] {
         Value::String(s) => vec![s.clone()],
         Value::Array(a) => a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect(),
-        _ => return model::state_text(e),
+        _ => return state_only(e),
     };
     items
         .iter()
         .filter_map(|k| match k.as_str() {
-            "state" => Some(model::state_text(e)),
+            "state" => Some(state_only(e)),
+            // Temperatures and humidity with their unit, as Home Assistant shows attributes.
+            "temperature" | "current_temperature" | "target_temperature" | "dew_point" | "apparent_temperature" => e.attr_f64(k).map(|v| {
+                let unit = e.attr_str("temperature_unit").map(str::to_owned).or_else(|| live::active().map(|c| c.temperature_unit())).unwrap_or_default();
+                format!("{} {unit}", model::trim_num(v))
+            }),
+            "humidity" | "current_humidity" | "current_position" | "current_tilt_position" | "percentage" => e.attr_f64(k).map(|v| model::percent(&model::trim_num(v))),
             "last_changed" | "last-changed" => Some(crate::fmt::relative(e.last_changed)),
             "last_updated" | "last-updated" => Some(crate::fmt::relative(e.last_updated)),
             a => match e.attr(a) {
@@ -127,6 +133,16 @@ fn state_content(e: &Entity, cfg: &Value) -> String {
         })
         .collect::<Vec<_>>()
         .join(" · ")
+}
+
+/// The state alone, in words (what a tile shows by default): a media player's "Playing", the
+/// weather's "Rainy".
+fn state_only(e: &Entity) -> String {
+    match e.domain() {
+        "media_player" => model::media_state(e),
+        "weather" => model::weather_text(&e.state).to_string(),
+        _ => model::state_text(e),
+    }
 }
 
 /// The colour class for an entity's icon: the card's colour while it's active, else its state colour.
@@ -144,7 +160,7 @@ fn note(text: &str) -> gtk::Label {
 }
 
 /// A picture from a dashboard: on the server (with the sign-in), or on another site (without).
-fn load_image(pic: &gtk::Picture, url: &str) {
+pub fn load_image(pic: &gtk::Picture, url: &str) {
     if url.is_empty() {
         return;
     }
@@ -231,47 +247,77 @@ fn call(ctx: &Rc<Ctx>, id: &str, domain: &str, service: &str, data: Value) {
 
 // ---------------------------------------------------------------- views
 
-/// A view: badges on top, then its sections, or its cards in one column.
+/// A view, laid out as Home Assistant lays it out on a phone: sections in one column 8 px from
+/// the edges with 24 px between them and the badges centred on top; masonry and sidebar views as
+/// one column of cards 8 px apart; a panel view's card filling the page.
 pub fn view(ctx: &Rc<Ctx>, v: &Value) -> gtk::Widget {
-    let root = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
     root.add_css_class("ha-view");
-    root.set_margin_start(16);
-    root.set_margin_end(16);
-    root.set_margin_top(4);
     // A view of its own strategy (generated): the generated layout.
     if v["strategy"].is_object() {
         if let Some(c) = live::active().filter(|c| c.loaded()) {
-            let g = crate::lovelace::generated(&c);
+            let g = if v["strategy"]["type"] == "home" { crate::home_strategy::generate(&c, &v["strategy"]) } else { crate::lovelace::generated(&c) };
             return view(ctx, &g["views"][0]);
         }
         root.append(&widgets::loading());
         return root.upcast();
     }
-    if let Some(card_cfg) = v["header"]["card"].as_object() {
-        root.append(&card(ctx, &Value::Object(card_cfg.clone())));
-    }
-    if v["badges"].as_array().is_some_and(|b| !b.is_empty()) {
-        root.append(&badges(ctx, &v["badges"]));
-    }
     let kind = v["type"].as_str().unwrap_or(if v["sections"].is_array() { "sections" } else { "masonry" });
+    let has_badges = v["badges"].as_array().is_some_and(|b| !b.is_empty());
     match kind {
         "sections" => {
-            for s in v["sections"].as_array().into_iter().flatten() {
-                root.append(&section(ctx, s));
+            root.add_css_class("sections");
+            let col = gtk::Box::new(gtk::Orientation::Vertical, 24);
+            col.set_margin_start(8);
+            col.set_margin_end(8);
+            col.set_margin_top(24);
+            col.set_margin_bottom(24);
+            if let Some(card_cfg) = v["header"]["card"].as_object() {
+                let h = card(ctx, &Value::Object(card_cfg.clone()));
+                h.add_css_class("ha-view-header");
+                col.append(&h);
             }
+            if has_badges {
+                col.append(&badges(ctx, &v["badges"]));
+            }
+            for s in v["sections"].as_array().into_iter().flatten() {
+                col.append(&section(ctx, s));
+            }
+            // A sidebar's sections come after the main ones on a phone.
+            for s in v["sidebar"]["sections"].as_array().into_iter().flatten() {
+                if live::active().is_none_or(|c| cond::all(&c, &v["sidebar"]["visibility"])) {
+                    col.append(&section(ctx, s));
+                }
+            }
+            root.append(&col);
         }
         "panel" => {
             if let Some(c) = v["cards"].as_array().and_then(|a| a.first()) {
-                root.append(&card(ctx, c));
+                let w = card(ctx, c);
+                w.set_vexpand(true);
+                root.append(&w);
             }
         }
         _ => {
-            for c in v["cards"].as_array().into_iter().flatten() {
-                root.append(&visible_wrap(ctx, c, card(ctx, c)));
+            root.add_css_class("masonry");
+            let col = gtk::Box::new(gtk::Orientation::Vertical, 8);
+            col.set_margin_start(8);
+            col.set_margin_end(8);
+            col.set_margin_top(8);
+            col.set_margin_bottom(8);
+            if has_badges {
+                let b = badges(ctx, &v["badges"]);
+                b.set_margin_top(8);
+                b.set_margin_bottom(8);
+                col.append(&b);
             }
+            for c in v["cards"].as_array().into_iter().flatten() {
+                col.append(&visible_wrap(ctx, c, card(ctx, c)));
+            }
+            root.append(&col);
         }
     }
-    let empty = v["cards"].as_array().is_none_or(|a| a.is_empty()) && v["sections"].as_array().is_none_or(|a| a.is_empty()) && v["badges"].as_array().is_none_or(|a| a.is_empty());
+    let empty = v["cards"].as_array().is_none_or(|a| a.is_empty()) && v["sections"].as_array().is_none_or(|a| a.is_empty()) && !has_badges && !v["header"]["card"].is_object();
     if empty {
         root.append(&widgets::status_page("view-grid-symbolic", t("This view is empty"), Some(t("Add cards to it in Home Assistant."))));
     }
@@ -296,32 +342,138 @@ fn visible_wrap(ctx: &Rc<Ctx>, cfg: &Value, w: gtk::Widget) -> gtk::Widget {
     holder.upcast()
 }
 
-/// How many of the 12 grid columns a card takes in a section.
-fn width(cfg: &Value) -> i32 {
-    let go = &cfg["grid_options"]["columns"];
-    if go == "full" {
-        return 12;
-    }
-    if let Some(n) = go.as_i64() {
-        return n.clamp(1, 12) as i32;
-    }
-    // Before 2024.11: a 4-column grid.
-    let lo = &cfg["layout_options"]["grid_columns"];
-    if lo == "full" {
-        return 12;
-    }
-    if let Some(n) = lo.as_i64() {
-        return (n * 3).clamp(1, 12) as i32;
-    }
+/// A section grid's row height and gap (Home Assistant's 56 px rows, 8 px apart).
+pub const ROW: i32 = 56;
+pub const GAP: i32 = 8;
+
+/// The default size of a card in a section (its getGridOptions): (columns of 12, rows or None for
+/// its natural height, smallest columns, smallest rows).
+fn default_size(cfg: &Value) -> (i32, Option<i32>, i32, i32) {
+    let features = cfg["features"].as_array().map(|f| f.len() as i32).unwrap_or(0);
+    let inline = cfg["features_position"] == "inline" && features > 0;
+    let vertical = cfg["vertical"].as_bool() == Some(true);
     match cfg["type"].as_str().unwrap_or("") {
-        "tile" if cfg["features_position"] == "inline" && cfg["features"].as_array().is_some_and(|f| !f.is_empty()) => 12,
-        "tile" | "button" | "entity" | "sensor" | "gauge" | "light" => 6,
-        _ => 12,
+        "tile" => {
+            let mut rows = 1 + if inline { 0 } else { features };
+            let mut min_c = if inline { 12 } else { 6 };
+            if vertical {
+                rows += 1;
+                min_c = 3;
+            }
+            (6, Some(rows), min_c, rows)
+        }
+        "home-summary" | "repairs" | "updates" => (6, Some(if vertical { 2 } else { 1 }), if vertical { 3 } else { 6 }, 1),
+        "area" => {
+            let compact = cfg["display_type"] == "compact";
+            let mut rows = 1 + if inline { 0 } else { features };
+            let mut min_c = 6;
+            let mut cols = 6;
+            if inline {
+                cols = 12;
+                min_c = 12;
+            }
+            if vertical {
+                rows += 1;
+                min_c = 3;
+            }
+            if !compact {
+                rows += if inline { 3 } else { 2 };
+            }
+            (cols, Some(rows), min_c, rows)
+        }
+        "button" => {
+            let icon = cfg["show_icon"].as_bool() != Some(false);
+            let text = cfg["show_name"].as_bool() != Some(false) || cfg["show_state"].as_bool() == Some(true);
+            if icon && text { (6, Some(2), 2, 2) } else { (3, Some(1), 2, 1) }
+        }
+        "entity" | "sensor" | "statistic" => (6, Some(2), 6, 2),
+        "thermostat" | "humidifier" => {
+            let fh = (features * 2 + 2) / 3;
+            (12, Some(5 + fh), 6, 2 + fh)
+        }
+        "weather-forecast" => {
+            let current = cfg["show_current"].as_bool() != Some(false);
+            let forecast = cfg["show_forecast"].as_bool() != Some(false);
+            let rows = 1 + i32::from(current) + i32::from(forecast) + i32::from(forecast && cfg["forecast_type"] == "daily");
+            (12, Some(rows), 4, rows)
+        }
+        "picture-entity" | "picture-glance" | "picture" if cfg["grid_options"]["rows"].is_number() => (12, None, 3, 1),
+        "heading" => (12, None, 3, 1),
+        _ => (12, None, 1, 1),
     }
 }
 
-/// A section: its cards in a 12-column grid (two tiles side by side on a phone), rebuilt when a
-/// card's visibility changes.
+/// How many of the 12 columns and how many rows a card takes in a section: its grid_options (or
+/// the old layout_options), within its smallest size, else its default.
+pub fn grid_size(cfg: &Value) -> (i32, Option<i32>) {
+    let (mut cols, mut rows, min_c, min_r) = default_size(cfg);
+    let go = &cfg["grid_options"];
+    let lo = &cfg["layout_options"];
+    if go["columns"] == "full" || lo["grid_columns"] == "full" {
+        cols = 12;
+    } else if let Some(n) = go["columns"].as_i64() {
+        cols = n as i32;
+    } else if let Some(n) = lo["grid_columns"].as_i64() {
+        cols = (n * 3) as i32;
+    }
+    if cfg["type"] == "heading" && go["columns"].is_null() {
+        cols = 12;
+    }
+    if go["rows"] == "auto" || lo["grid_rows"] == "auto" {
+        rows = None;
+    } else if let Some(n) = go["rows"].as_i64().or(lo["grid_rows"].as_i64()) {
+        rows = Some(n as i32);
+    }
+    cols = cols.max(min_c.min(12)).clamp(1, 12);
+    if let Some(max) = go["max_columns"].as_i64() {
+        cols = cols.min(max as i32);
+    }
+    let rows = rows.map(|r| {
+        let mut r = r.max(min_r);
+        if let Some(max) = go["max_rows"].as_i64() {
+            r = r.min(max as i32);
+        }
+        r.max(1)
+    });
+    (cols, rows)
+}
+
+/// Where cards go in a 12-column grid, the way CSS grid places them (row by row, each card at the
+/// first free place after the one before): (column, row) per card.
+pub fn place(sizes: &[(i32, i32)]) -> Vec<(i32, i32)> {
+    let mut used: Vec<[bool; 12]> = vec![];
+    let (mut cr, mut cc) = (0usize, 0i32);
+    let mut out = vec![];
+    for &(w, h) in sizes {
+        let (w, h) = (w.clamp(1, 12), h.max(1) as usize);
+        loop {
+            if cc + w > 12 {
+                cr += 1;
+                cc = 0;
+                continue;
+            }
+            while used.len() < cr + h {
+                used.push([false; 12]);
+            }
+            let free = (cr..cr + h).all(|r| (cc..cc + w).all(|c| !used[r][c as usize]));
+            if free {
+                for r in cr..cr + h {
+                    for c in cc..cc + w {
+                        used[r][c as usize] = true;
+                    }
+                }
+                out.push((cc, cr as i32));
+                cc += w;
+                break;
+            }
+            cc += 1;
+        }
+    }
+    out
+}
+
+/// A section: its cards in Home Assistant's 12-column grid (rows of 56 px, 8 px apart: two tiles
+/// side by side on a phone), rebuilt when a card's visibility changes.
 fn section(ctx: &Rc<Ctx>, s: &Value) -> gtk::Widget {
     let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
     holder.add_css_class("ha-section");
@@ -338,41 +490,51 @@ fn section(ctx: &Rc<Ctx>, s: &Value) -> gtk::Widget {
     let (ctx, h2, sec) = (ctx.clone(), holder.clone(), s.clone());
     follow(&holder, ids, move || {
         let c = live::active();
-        let vis: Vec<bool> = cards.iter().map(|x| c.as_ref().is_none_or(|c| cond::all(c, &x["visibility"]))).collect();
+        let vis: Vec<bool> = cards.iter().map(|x| c.as_ref().is_none_or(|c| cond::all(c, &x["visibility"]) && !hidden_card(c, x))).collect();
         let sec_ok = c.as_ref().is_none_or(|c| cond::all(c, &sec["visibility"]));
-        h2.set_visible(sec_ok);
+        h2.set_visible(sec_ok && vis.iter().any(|v| *v));
         if shown.borrow().as_ref() == Some(&vis) {
             return;
         }
         shown.replace(Some(vis.clone()));
         widgets::clear(&h2);
-        let grid = gtk::Grid::builder().column_homogeneous(true).column_spacing(10).row_spacing(10).build();
-        let (mut col, mut row) = (0, 0);
-        for (cfg, ok) in cards.iter().zip(vis.iter()) {
-            if !ok {
-                continue;
+        let grid = gtk::Grid::builder().column_homogeneous(true).column_spacing(GAP).row_spacing(GAP).build();
+        let list: Vec<&Value> = cards.iter().zip(vis.iter()).filter(|(_, ok)| **ok).map(|(c, _)| c).collect();
+        let sizes: Vec<(i32, Option<i32>)> = list.iter().map(|c| grid_size(c)).collect();
+        let at = place(&sizes.iter().map(|(w, h)| (*w, h.unwrap_or(1))).collect::<Vec<_>>());
+        let mut last_row = 0;
+        for ((cfg, (w, h)), (col, row)) in list.iter().zip(sizes.iter()).zip(at.iter()) {
+            let mut cfg = (*cfg).clone();
+            if let Some(r) = h {
+                cfg["homectrl_rows"] = json!(r);
             }
-            let w = width(cfg);
-            if col + w > 12 {
-                col = 0;
-                row += 1;
+            let child = card(&ctx, &cfg);
+            if let Some(rows) = h {
+                child.set_size_request(-1, rows * ROW + (rows - 1) * GAP);
+                child.add_css_class("fit-rows");
             }
-            let child = card(&ctx, cfg);
-            grid.attach(&child, col, row, w, 1);
-            col += w;
-            if col >= 12 {
-                col = 0;
-                row += 1;
-            }
+            child.set_valign(if h.is_some() { gtk::Align::Fill } else { gtk::Align::Start });
+            grid.attach(&child, *col, *row, *w, h.unwrap_or(1));
+            last_row = last_row.max(row + h.unwrap_or(1));
         }
         // Keeps 12 columns even with one card (half-width tiles stay half).
         for i in 0..12 {
             let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-            grid.attach(&spacer, i, row + 1, 1, 1);
+            grid.attach(&spacer, i, last_row, 1, 1);
         }
         h2.append(&grid);
     });
     holder.upcast()
+}
+
+/// Cards Home Assistant leaves out here: repairs and updates while there are none (and for
+/// people who aren't admins), and headings shown on wide screens only.
+fn hidden_card(c: &live::Conn, cfg: &Value) -> bool {
+    match cfg["type"].as_str().unwrap_or("") {
+        "repairs" => !c.is_admin() || crate::ui::home::repairs_count() == 0,
+        "updates" => !c.is_admin() || crate::home_strategy::summary_state(c, "updates").is_empty(),
+        _ => false,
+    }
 }
 
 // ---------------------------------------------------------------- badges
@@ -386,17 +548,42 @@ fn badge(ctx: &Rc<Ctx>, cfg: &Value, small: bool) -> Option<gtk::Widget> {
     if kind == "entity-filter" {
         return None;
     }
+    // A heading's button badge (an icon and a text, tinted, with an action).
+    if kind == "button" {
+        let pill = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        pill.add_css_class("ha-heading-button");
+        let colour = cfg["color"].as_str().and_then(look::named);
+        if let Some(c) = colour {
+            pill.add_css_class(c);
+        }
+        if let Some(i) = cfg["icon"].as_str().and_then(look::mdi) {
+            pill.append(&gtk::Image::builder().icon_name(i).pixel_size(18).build());
+        }
+        if let Some(text) = cfg["text"].as_str() {
+            pill.append(&gtk::Label::new(Some(text)));
+        }
+        let conds = cfg["visibility"].clone();
+        let p2 = pill.clone();
+        follow(&pill, cond::entities(&conds), move || p2.set_visible(live::active().is_none_or(|c| cond::all(&c, &conds))));
+        action::attach(ctx, &pill, &cfg, None, D::None, D::None);
+        return Some(pill.upcast());
+    }
     let id = ent(&cfg)?;
     let pill = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     pill.add_css_class(if small { "ha-heading-badge" } else { "ha-badge" });
-    let icon = gtk::Image::builder().pixel_size(16).build();
-    let text = gtk::Label::builder().ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(22).build();
+    let icon = gtk::Image::builder().pixel_size(18).valign(gtk::Align::Center).build();
+    let texts = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    texts.set_valign(gtk::Align::Center);
+    let name_l = gtk::Label::builder().ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(22).css_classes(["ha-badge-name"]).build();
+    let text = gtk::Label::builder().ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(22).css_classes(["ha-badge-state"]).build();
+    texts.append(&name_l);
+    texts.append(&text);
     let show_icon = cfg["show_icon"].as_bool().unwrap_or(true);
     let show_name = cfg["show_name"].as_bool().unwrap_or(false);
     let show_state = cfg["show_state"].as_bool().unwrap_or(true);
     icon.set_visible(show_icon);
     pill.append(&icon);
-    pill.append(&text);
+    pill.append(&texts);
     let conds = cfg["visibility"].clone();
     let mut ids = cond::entities(&conds);
     ids.push(id.clone());
@@ -407,19 +594,18 @@ fn badge(ctx: &Rc<Ctx>, cfg: &Value, small: bool) -> Option<gtk::Widget> {
         p2.set_visible(ok);
         let Some(e) = entity(&id2) else {
             text.set_label(&name_of(&cfg2, &id2));
+            name_l.set_visible(false);
             return;
         };
         icon.set_icon_name(Some(icon_of(&e, &cfg2)));
-        look::paint(&icon, colour(&e, &cfg2));
-        let mut parts = vec![];
-        if show_name {
-            parts.push(name_of(&cfg2, &id2));
-        }
-        if show_state {
-            parts.push(state_content(&e, &cfg2));
-        }
-        text.set_label(&parts.join(" · "));
-        text.set_visible(!parts.is_empty());
+        // A colour set on the badge is used as it is (Home Assistant's area badges: red, indigo).
+        let fixed = cfg2["color"].as_str().filter(|c| !c.is_empty() && *c != "state").and_then(look::named);
+        look::paint(&icon, fixed.or(colour(&e, &cfg2)));
+        // The name above the state (both: Home Assistant's two lines), or one of them.
+        name_l.set_label(&name_of(&cfg2, &id2));
+        text.set_label(&if show_state { state_content(&e, &cfg2) } else { name_of(&cfg2, &id2) });
+        name_l.set_visible(show_name && show_state);
+        text.set_visible(show_state || show_name);
         if e.unavailable() {
             p2.add_css_class("unavailable");
         } else {
@@ -430,9 +616,9 @@ fn badge(ctx: &Rc<Ctx>, cfg: &Value, small: bool) -> Option<gtk::Widget> {
     Some(pill.upcast())
 }
 
-/// The badges on top of a view, wrapping onto more lines.
+/// The badges on top of a view: centred, wrapping onto more lines, 8 px apart.
 fn badges(ctx: &Rc<Ctx>, list: &Value) -> gtk::Widget {
-    let fb = adw::WrapBox::builder().child_spacing(8).line_spacing(8).build();
+    let fb = adw::WrapBox::builder().child_spacing(8).line_spacing(8).align(0.5).build();
     fb.add_css_class("ha-badges");
     for b in list.as_array().into_iter().flatten() {
         if b["type"] == "entity-filter" {
@@ -493,6 +679,8 @@ pub fn card(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
         "conditional" => conditional(ctx, cfg),
         "entity-filter" => entity_filter(ctx, cfg),
         "iframe" | "webpage" => web_card(ctx, cfg),
+        "home-summary" | "repairs" | "updates" => summary_card(ctx, cfg),
+        "empty-state" => empty_state(ctx, cfg),
         _ => placeholder(ctx, cfg),
     }
 }
@@ -554,9 +742,15 @@ fn tile(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
     }
     {
         let (ctx2, id2) = (ctx.clone(), id.clone());
-        let a = action::configured(cfg, "icon_tap_action", D::ToggleOrInfo, Some(&id));
+        // Home Assistant's default: lights, switches, fans and the like toggle; the rest opens
+        // the details, and only an icon that does something else gets its coloured background.
+        let toggles = matches!(id.split('.').next(), Some("fan" | "input_boolean" | "light" | "switch" | "group" | "automation" | "humidifier" | "valve"));
+        let a = action::configured(cfg, "icon_tap_action", if toggles { D::Toggle } else { D::MoreInfo }, Some(&id));
         if action::is_none(&a) {
             icon.set_can_target(false);
+        }
+        if matches!(a["action"].as_str(), Some("more-info" | "none") | None) {
+            icon.add_css_class("plain");
         }
         icon.connect_clicked(move |_| action::run(&ctx2, &a, Some(&id2)));
     }
@@ -585,6 +779,8 @@ fn feature(ctx: &Rc<Ctx>, id: &str, f: &Value) -> Option<gtk::Widget> {
                 if let Some(e) = entity(&id) {
                     s.set_value(e.attr_f64("brightness").map(|b| (b / 255.0 * 100.0).round()).unwrap_or(0.0));
                     s.set_sensitive(!e.unavailable());
+                    // In the light's colour, as Home Assistant's slider.
+                    look::paint(&s, look::state_colour(&e));
                 }
             });
         }
@@ -636,9 +832,31 @@ fn feature(ctx: &Rc<Ctx>, id: &str, f: &Value) -> Option<gtk::Widget> {
         }
         "target-temperature" | "water-heater-target-temperature" | "target-humidity" => {
             let humid = kind == "target-humidity";
-            let minus = gtk::Button::builder().icon_name("value-decrease-symbolic").tooltip_text(t("Lower")).css_classes(["ha-feature-button"]).build();
-            let plus = gtk::Button::builder().icon_name("value-increase-symbolic").tooltip_text(t("Higher")).css_classes(["ha-feature-button"]).build();
-            let value = gtk::Label::builder().hexpand(true).css_classes(["ha-feature-value"]).build();
+            // Low and high (heat/cool): two of them side by side, as Home Assistant shows them.
+            let ranged = !humid && f["homectrl_attr"].is_null() && entity(&id).is_some_and(|e| e.attr("temperature").is_null() && e.attr_f64("target_temp_low").is_some());
+            if ranged {
+                row.set_homogeneous(true);
+                row.add_css_class("ha-feature-ranged");
+                for a in ["target_temp_low", "target_temp_high"] {
+                    let mut f2 = f.clone();
+                    f2["homectrl_attr"] = json!(a);
+                    if let Some(w) = feature(ctx, &id, &f2) {
+                        row.append(&w);
+                    }
+                }
+                return Some(row.upcast());
+            }
+            let attr_name: &'static str = match f["homectrl_attr"].as_str() {
+                Some("target_temp_low") => "target_temp_low",
+                Some("target_temp_high") => "target_temp_high",
+                _ if humid => "humidity",
+                _ => "temperature",
+            };
+            row.add_css_class("ha-feature-pill");
+            row.set_spacing(0);
+            let minus = gtk::Button::builder().icon_name("mdi-minus-symbolic").tooltip_text(t("Lower")).css_classes(["ha-feature-button", "flat"]).build();
+            let plus = gtk::Button::builder().icon_name("mdi-plus-symbolic").tooltip_text(t("Higher")).css_classes(["ha-feature-button", "flat"]).build();
+            let value = gtk::Label::builder().hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["ha-feature-value"]).build();
             row.append(&minus);
             row.append(&value);
             row.append(&plus);
@@ -647,15 +865,17 @@ fn feature(ctx: &Rc<Ctx>, id: &str, f: &Value) -> Option<gtk::Widget> {
             let show = {
                 let (value, id) = (value.clone(), id.clone());
                 move |v: Option<f64>| {
-                    let unit = if humid { " %".to_string() } else { entity(&id).and_then(|e| e.attr_str("temperature_unit").map(|u| format!(" {u}"))).unwrap_or_else(|| " °".into()) };
-                    value.set_label(&v.map(|v| format!("{}{unit}", model::trim_num(v))).unwrap_or_else(|| "–".into()));
+                    let unit = if attr_name.starts_with("target_temp_") { String::new() } else if humid { " %".to_string() } else { entity(&id).and_then(|e| e.attr_str("temperature_unit").map(|u| format!(" {u}"))).unwrap_or_else(|| " °".into()) };
+                    let step = entity(&id).and_then(|e| e.attr_f64("target_temp_step")).unwrap_or(0.5);
+                    let text = |v: f64| if humid || step >= 1.0 { model::trim_num(v) } else { format!("{v:.1}") };
+                    value.set_label(&v.map(|v| format!("{}{unit}", text(v))).unwrap_or_else(|| "–".into()));
                 }
             };
             for (b, sign) in [(&minus, -1.0), (&plus, 1.0)] {
                 let (ctx, id, target, planned, show) = (ctx.clone(), id.clone(), target.clone(), planned.clone(), show.clone());
                 b.connect_clicked(move |_| {
                     let Some(e) = entity(&id) else { return };
-                    let attr = if humid { "humidity" } else { "temperature" };
+                    let attr = attr_name;
                     let step = if humid { 1.0 } else { e.attr_f64("target_temp_step").unwrap_or(if e.attr_str("temperature_unit") == Some("°F") { 1.0 } else { 0.5 }) };
                     let (lo, hi) = if humid { (e.attr_f64("min_humidity").unwrap_or(0.0), e.attr_f64("max_humidity").unwrap_or(100.0)) } else { (e.attr_f64("min_temp").unwrap_or(7.0), e.attr_f64("max_temp").unwrap_or(35.0)) };
                     let Some(cur) = target.get().or(e.attr_f64(attr)) else { return };
@@ -672,7 +892,12 @@ fn feature(ctx: &Rc<Ctx>, id: &str, f: &Value) -> Option<gtk::Widget> {
                         p2.set(None);
                         target.set(None);
                         let svc = if humid { "set_humidity" } else { "set_temperature" };
-                        call(&ctx, &id, &domain, svc, json!({attr: next}));
+                        let data = match attr {
+                            "target_temp_low" => json!({"target_temp_low": next, "target_temp_high": entity(&id).and_then(|e| e.attr_f64("target_temp_high"))}),
+                            "target_temp_high" => json!({"target_temp_low": entity(&id).and_then(|e| e.attr_f64("target_temp_low")), "target_temp_high": next}),
+                            _ => json!({attr: next}),
+                        };
+                        call(&ctx, &id, &domain, svc, data);
                     })));
                 });
             }
@@ -681,7 +906,7 @@ fn feature(ctx: &Rc<Ctx>, id: &str, f: &Value) -> Option<gtk::Widget> {
                 if target2.get().is_some() {
                     return;
                 }
-                let v = entity(&id2).and_then(|e| e.attr_f64(if humid { "humidity" } else { "temperature" }));
+                let v = entity(&id2).and_then(|e| e.attr_f64(attr_name));
                 show(v);
             });
         }
@@ -880,7 +1105,7 @@ fn simple_row(icon: &str, title: &str, sub: Option<&str>) -> gtk::Box {
 fn entity_row(ctx: &Rc<Ctx>, id: &str, entry: &Value, card_cfg: &Value, control: bool) -> gtk::Widget {
     let r = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     r.add_css_class("ha-row");
-    let icon = gtk::Image::builder().pixel_size(18).css_classes(["row-icon"]).valign(gtk::Align::Center).build();
+    let icon = gtk::Image::builder().pixel_size(24).css_classes(["ha-row-icon"]).valign(gtk::Align::Center).build();
     let text = gtk::Box::new(gtk::Orientation::Vertical, 0);
     text.set_hexpand(true);
     text.set_valign(gtk::Align::Center);
@@ -891,7 +1116,7 @@ fn entity_row(ctx: &Rc<Ctx>, id: &str, entry: &Value, card_cfg: &Value, control:
     r.append(&icon);
     r.append(&text);
     let domain = id.split('.').next().unwrap_or("").to_string();
-    let state = gtk::Label::builder().css_classes(["meta"]).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(16).valign(gtk::Align::Center).build();
+    let state = gtk::Label::builder().css_classes(["ha-row-state"]).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(16).valign(gtk::Align::Center).build();
     let is_attr = entry["type"] == "attribute";
     let sw = (control && !is_attr && toggles(id)).then(|| gtk::Switch::builder().valign(gtk::Align::Center).build());
     let mut extra: Vec<gtk::Button> = vec![];
@@ -913,7 +1138,7 @@ fn entity_row(ctx: &Rc<Ctx>, id: &str, entry: &Value, card_cfg: &Value, control:
                 extra.push(b);
             }
             "cover" => {
-                for (icon, svc, tip) in [("go-up-symbolic", "open_cover", t("Open")), ("media-playback-stop-symbolic", "stop_cover", t("Stop")), ("go-down-symbolic", "close_cover", t("Close"))] {
+                for (icon, svc, tip) in [("mdi-arrow-up-symbolic", "open_cover", t("Open")), ("mdi-stop-symbolic", "stop_cover", t("Stop")), ("mdi-arrow-down-symbolic", "close_cover", t("Close"))] {
                     let b = gtk::Button::builder().icon_name(icon).tooltip_text(tip).css_classes(["flat", "circular"]).valign(gtk::Align::Center).build();
                     let (ctx, id) = (ctx.clone(), id.to_string());
                     b.connect_clicked(move |_| call(&ctx, &id, "cover", svc, json!({})));
@@ -933,7 +1158,7 @@ fn entity_row(ctx: &Rc<Ctx>, id: &str, entry: &Value, card_cfg: &Value, control:
             _ => {}
         }
     }
-    if sw.is_none() && extra.is_empty() || domain == "lock" {
+    if sw.is_none() && extra.is_empty() {
         r.append(&state);
     }
     for b in &extra {
@@ -1103,7 +1328,12 @@ fn button(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
     let b = frame();
     b.add_css_class("ha-button-card");
     let id = ent(cfg);
-    let icon = gtk::Image::builder().pixel_size(cfg["icon_height"].as_str().and_then(|h| h.trim_end_matches("px").parse::<i32>().ok()).unwrap_or(40).clamp(16, 96)).halign(gtk::Align::Center).build();
+    let rows = cfg["homectrl_rows"].as_i64().map(|r| r as i32);
+    let auto = match rows {
+        Some(r) => ((r * ROW + (r - 1) * GAP) as f64 * 0.42) as i32,
+        None => 128,
+    };
+    let icon = gtk::Image::builder().pixel_size(cfg["icon_height"].as_str().and_then(|h| h.trim_end_matches("px").parse::<i32>().ok()).unwrap_or(auto).clamp(16, 160)).halign(gtk::Align::Center).vexpand(true).valign(gtk::Align::Center).build();
     let name = gtk::Label::builder().ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["tile-name"]).build();
     let state = gtk::Label::builder().ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["tile-state"]).build();
     icon.set_visible(cfg["show_icon"].as_bool() != Some(false));
@@ -1214,7 +1444,7 @@ fn entity_card(ctx: &Rc<Ctx>, cfg: &Value, sensor: bool) -> gtk::Widget {
     let top = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let name = label("", &["dim-label", "ha-entity-name"]);
     name.set_hexpand(true);
-    let icon = gtk::Image::builder().pixel_size(22).build();
+    let icon = gtk::Image::builder().pixel_size(24).css_classes(["ha-entity-icon"]).build();
     top.append(&name);
     top.append(&icon);
     b.append(&top);
@@ -1264,11 +1494,13 @@ fn gauge(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
     let b = frame();
     let min = cfg["min"].as_f64().unwrap_or(0.0);
     let max = cfg["max"].as_f64().unwrap_or(100.0).max(min + 1e-6);
-    let area = gtk::DrawingArea::builder().content_height(96).hexpand(true).build();
-    let value = gtk::Label::builder().css_classes(["ha-gauge-value"]).build();
-    let name = gtk::Label::builder().ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["dim-label"]).build();
-    b.append(&area);
-    b.append(&value);
+    let area = gtk::DrawingArea::builder().content_height(118).hexpand(true).build();
+    let value = gtk::Label::builder().css_classes(["ha-gauge-value"]).valign(gtk::Align::End).margin_bottom(2).build();
+    let name = gtk::Label::builder().ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["ha-gauge-name"]).build();
+    let o = gtk::Overlay::new();
+    o.set_child(Some(&area));
+    o.add_overlay(&value);
+    b.append(&o);
     b.append(&name);
     let current = Rc::new(Cell::new(f64::NAN));
     let severity = cfg["severity"].clone();
@@ -1279,9 +1511,10 @@ fn gauge(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
         area.set_draw_func(move |_, cr, w, h| {
             let pal = crate::theme::palette();
             let (w, h) = (w as f64, h as f64);
-            let r = (w / 2.0).min(h - 6.0) - 8.0;
-            let (cx, cy) = (w / 2.0, h - 4.0);
-            cr.set_line_width(14.0);
+            let thick = (h * 0.2).max(16.0);
+            let r = (w / 2.0).min(h) - thick / 2.0 - 2.0;
+            let (cx, cy) = (w / 2.0, h - 2.0);
+            cr.set_line_width(thick);
             cr.set_line_cap(gtk::cairo::LineCap::Butt);
             cr.set_source_rgba(pal.track.0 as f64, pal.track.1 as f64, pal.track.2 as f64, 1.0);
             cr.arc(cx, cy, r, std::f64::consts::PI, 2.0 * std::f64::consts::PI);
@@ -1321,7 +1554,7 @@ fn gauge(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
         current.set(raw.unwrap_or(f64::NAN));
         let unit = cfg2["unit"].as_str().or(e.attr_str("unit_of_measurement")).unwrap_or("");
         value.set_label(&match raw {
-            Some(v) if unit == "%" => format!("{} %", model::trim_num(v)),
+            Some(v) if unit == "%" => model::percent(&model::trim_num(v)),
             Some(v) => format!("{} {unit}", model::trim_num(v)).trim().to_string(),
             None => model::state_text(&e),
         });
@@ -1331,7 +1564,7 @@ fn gauge(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
     b.upcast()
 }
 
-fn rgb_of(class: &str) -> (f64, f64, f64) {
+pub fn rgb_of(class: &str) -> (f64, f64, f64) {
     let hex = match class {
         "hc-red" => 0xF44336,
         "hc-pink" => 0xE91E63,
@@ -1385,7 +1618,7 @@ fn gauge_colour(v: f64, severity: &Value, segments: &Value) -> Option<(f64, f64,
 // ---------------------------------------------------------------- graphs
 
 /// A history graph of one entity for the last `hours`, loaded when it's first shown.
-fn history_chart(id: &str, hours: f64, with_name: bool) -> gtk::Widget {
+pub fn history_chart(id: &str, hours: f64, with_name: bool) -> gtk::Widget {
     let b = gtk::Box::new(gtk::Orientation::Vertical, 4);
     if with_name {
         b.append(&label(&live::active().map(|c| c.name(id)).unwrap_or_else(|| id.to_string()), &["meta"]));
@@ -1577,44 +1810,27 @@ fn thermostat(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
     let Some(id) = ent(cfg) else { return placeholder(ctx, cfg) };
     let b = frame();
     b.add_css_class("ha-centered");
-    let name = gtk::Label::builder().css_classes(["card-title"]).ellipsize(gtk::pango::EllipsizeMode::End).build();
-    let current = gtk::Label::builder().css_classes(["meta"]).build();
+    b.add_css_class("ha-thermostat");
+    let name = gtk::Label::builder().css_classes(["ha-thermostat-name"]).ellipsize(gtk::pango::EllipsizeMode::End).build();
     b.append(&name);
-    b.append(&current);
-    let targets = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    b.append(&targets);
-    let ranged = entity(&id).is_some_and(|e| e.attr_f64("target_temp_low").is_some() && e.attr_f64("temperature").is_none());
-    if ranged {
-        targets.append(&stepper(ctx, &id, "target_temp_low", "set_temperature", t("Low")));
-        targets.append(&stepper(ctx, &id, "target_temp_high", "set_temperature", t("High")));
-    } else {
-        targets.append(&stepper(ctx, &id, "temperature", "set_temperature", t("Target")));
-    }
-    if let Some(w) = feature(ctx, &id, &json!({"type": "climate-hvac-modes"})) {
-        b.append(&w);
-    }
+    b.append(&crate::ui::controls::climate_dial(&ctx.win, &id, 250));
     for f in cfg["features"].as_array().into_iter().flatten() {
-        if f["type"] != "climate-hvac-modes" {
-            if let Some(w) = feature(ctx, &id, f) {
-                b.append(&w);
-            }
+        if let Some(w) = feature(ctx, &id, f) {
+            b.append(&w);
         }
     }
     let (id2, cfg2, name2) = (id.clone(), cfg.clone(), name.clone());
-    follow(&b, vec![id.clone()], move || {
-        name2.set_label(&name_of(&cfg2, &id2));
-        if let Some(e) = entity(&id2) {
-            let action = e.attr_str("hvac_action").map(model::capitalise);
-            let cur = e.attr_f64("current_temperature").map(|c| f("Now {temp}", &[("temp", &format!("{} °", model::trim_num(c)))]));
-            current.set_label(&[action, cur, Some(model::hvac_text(&e.state).to_string())].into_iter().flatten().collect::<Vec<_>>().join(" · "));
-        }
-    });
-    let mut a = cfg.clone();
-    if a["tap_action"].is_null() {
-        a["tap_action"] = json!({"action": "none"});
+    follow(&b, vec![id.clone()], move || name2.set_label(&name_of(&cfg2, &id2)));
+    // The ⋮ of Home Assistant's card: the details.
+    let more = gtk::Button::builder().icon_name("mdi-dots-vertical-symbolic").tooltip_text(t("Details")).css_classes(["flat", "circular", "ha-card-more"]).halign(gtk::Align::End).valign(gtk::Align::Start).build();
+    {
+        let (w, id) = (ctx.win.clone(), id.clone());
+        more.connect_clicked(move |_| crate::ui::detail::open(&w, &id));
     }
-    action::attach(ctx, &name, &json!({}), Some(id), D::MoreInfo, D::MoreInfo);
-    b.upcast()
+    let o = gtk::Overlay::new();
+    o.set_child(Some(&b));
+    o.add_overlay(&more);
+    o.upcast()
 }
 
 fn humidifier(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
@@ -1802,15 +2018,17 @@ fn alarm(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
     let Some(id) = ent(cfg) else { return placeholder(ctx, cfg) };
     let b = frame();
     let top = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    let icon = gtk::Image::builder().pixel_size(28).css_classes(["row-icon"]).build();
-    let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
-    text.set_hexpand(true);
-    let name = label("", &["tile-name"]);
-    let state = label("", &["tile-state"]);
-    text.append(&name);
-    text.append(&state);
-    top.append(&icon);
-    top.append(&text);
+    let name = label("", &["card-title"]);
+    name.set_hexpand(true);
+    let chip = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    chip.add_css_class("ha-alarm-chip");
+    chip.set_valign(gtk::Align::Center);
+    let icon = gtk::Image::builder().pixel_size(20).build();
+    let state = gtk::Label::new(None);
+    chip.append(&icon);
+    chip.append(&state);
+    top.append(&name);
+    top.append(&chip);
     b.append(&top);
     let code = gtk::Entry::builder().placeholder_text(t("Code")).visibility(false).input_purpose(gtk::InputPurpose::Pin).build();
     b.append(&code);
@@ -1821,8 +2039,8 @@ fn alarm(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
     follow(&b, vec![id.clone()], move || {
         name.set_label(&name_of(&cfg2, &id2));
         let Some(e) = entity(&id2) else { return };
-        icon.set_icon_name(Some(model::icon(&e)));
-        look::paint(&icon, look::state_colour(&e));
+        icon.set_icon_name(Some(icon_of(&e, &cfg2)));
+        look::paint(&chip, look::state_colour(&e).or(Some("hc-grey")));
         state.set_label(model::alarm_text(&e.state));
         let needs_code = !e.attr("code_format").is_null();
         code2.set_visible(needs_code);
@@ -1869,6 +2087,9 @@ fn alarm(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
 
 fn area(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
     let Some(area_id) = cfg["area"].as_str().map(str::to_owned) else { return placeholder(ctx, cfg) };
+    if cfg["display_type"] == "compact" {
+        return area_compact(ctx, cfg, &area_id);
+    }
     let b = frame();
     b.add_css_class("flush");
     let c = live::active();
@@ -2220,6 +2441,135 @@ pub fn web_card(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
 }
 
 /// A card HomeCtrl can't draw (custom cards, newer types): what it is, and its entities as rows.
+/// Home Assistant's summary cards on its Overview (lights on, climate, security, media playing,
+/// maintenance, energy) and the repairs and updates waiting: a tile with a coloured icon.
+fn summary_card(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
+    let kind = match cfg["type"].as_str().unwrap_or("") {
+        "home-summary" => cfg["summary"].as_str().unwrap_or("").to_string(),
+        other => other.to_string(),
+    };
+    let (icon, colour, title): (&str, &str, &str) = match kind.as_str() {
+        "light" => ("mdi:lamps", "hc-amber", t("Lights")),
+        "climate" => ("mdi:home-thermometer", "hc-deep-orange", t("Climate")),
+        "security" => ("mdi:security", "hc-blue-grey", t("Security")),
+        "media_players" => ("mdi:multimedia", "hc-blue", t("Media players")),
+        "maintenance" => ("mdi:wrench", "hc-grey", t("Maintenance")),
+        "energy" => ("mdi:lightning-bolt", "hc-amber", t("Energy")),
+        "persons" => ("mdi:account-multiple", "hc-green", t("People")),
+        "repairs" => ("mdi:wrench", "hc-orange", t("Repairs")),
+        "updates" => ("mdi:package-up", "hc-blue", t("Updates")),
+        _ => ("mdi:information-outline", "hc-grey", ""),
+    };
+    let root = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    root.add_css_class("ha-tile");
+    root.add_css_class("ha-summary");
+    let img = gtk::Image::builder().icon_name(look::mdi(cfg["icon"].as_str().unwrap_or(icon)).unwrap_or("mdi-information-outline-symbolic")).pixel_size(24).valign(gtk::Align::Center).css_classes(["ha-tile-icon", "plain", colour]).build();
+    root.append(&img);
+    let text = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    text.set_valign(gtk::Align::Center);
+    text.set_hexpand(true);
+    text.append(&gtk::Label::builder().label(cfg["name"].as_str().unwrap_or(title)).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["tile-name"]).build());
+    let state = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["tile-state"]).build();
+    text.append(&state);
+    root.append(&text);
+    let fill = {
+        let (state, kind) = (state.clone(), kind.clone());
+        move || {
+            let Some(c) = live::active() else { return };
+            let s = match kind.as_str() {
+                "repairs" => {
+                    let n = crate::ui::home::repairs_count() as i64;
+                    crate::i18n::p("{n} issue", "{n} issues", n, &[])
+                }
+                k => crate::home_strategy::summary_state(&c, k),
+            };
+            state.set_visible(!s.is_empty());
+            state.set_label(&s);
+        }
+    };
+    fill();
+    live::watch(&root, "", move |ch| {
+        if matches!(ch, live::Change::Entities(_) | live::Change::Registry | live::Change::Status) {
+            fill();
+        }
+    });
+    let mut a = cfg.clone();
+    if kind == "repairs" && a["tap_action"].is_null() {
+        a["tap_action"] = json!({"action": "url", "url_path": "/config/repairs"});
+    }
+    action::attach(ctx, &root, &a, None, D::None, D::None);
+    root.upcast()
+}
+
+/// Home Assistant's empty state: a big icon, a title and a line of text.
+fn empty_state(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
+    let _ = ctx;
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    b.add_css_class("ha-empty-state");
+    b.set_valign(gtk::Align::Center);
+    b.set_vexpand(true);
+    if let Some(i) = cfg["icon"].as_str().and_then(look::mdi) {
+        b.append(&gtk::Image::builder().icon_name(i).pixel_size(64).css_classes(["dim-label"]).build());
+    }
+    if let Some(tt) = cfg["title"].as_str() {
+        b.append(&gtk::Label::builder().label(tt).wrap(true).justify(gtk::Justification::Center).css_classes(["ha-empty-title"]).build());
+    }
+    if let Some(c) = cfg["content"].as_str() {
+        b.append(&gtk::Label::builder().label(c).wrap(true).justify(gtk::Justification::Center).css_classes(["dim-label"]).build());
+    }
+    b.upcast()
+}
+
+/// The compact area card of Home Assistant's Overview: the area's icon and name (and its
+/// temperature), like a tile; vertical when asked.
+fn area_compact(ctx: &Rc<Ctx>, cfg: &Value, area_id: &str) -> gtk::Widget {
+    let vertical = cfg["vertical"].as_bool() == Some(true);
+    let root = gtk::Box::new(if vertical { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal }, if vertical { 6 } else { 10 });
+    root.add_css_class("ha-tile");
+    if vertical {
+        root.add_css_class("vertical");
+    }
+    let c = live::active();
+    let a = c.as_ref().and_then(|c| c.areas.borrow().iter().find(|a| a.id == area_id).cloned()).unwrap_or_default();
+    let img = gtk::Image::builder().icon_name(a.icon.as_deref().and_then(look::mdi).unwrap_or("mdi-texture-box-symbolic")).pixel_size(24).css_classes(["ha-tile-icon", "plain", "hc-blue-grey"]).build();
+    let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    let xalign = if vertical { 0.5 } else { 0.0 };
+    text.append(&gtk::Label::builder().label(cfg["name"].as_str().unwrap_or(&a.name)).xalign(xalign).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["tile-name"]).build());
+    let sensors = gtk::Label::builder().xalign(xalign).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["tile-state"]).visible(false).build();
+    text.append(&sensors);
+    if vertical {
+        root.set_valign(gtk::Align::Fill);
+        img.set_halign(gtk::Align::Center);
+        img.set_vexpand(true);
+        img.set_valign(gtk::Align::End);
+        text.set_vexpand(true);
+        text.set_valign(gtk::Align::Start);
+    } else {
+        img.set_valign(gtk::Align::Center);
+        text.set_valign(gtk::Align::Center);
+    }
+    root.append(&img);
+    root.append(&text);
+    let wanted: Vec<String> = cfg["sensor_classes"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_owned)).collect();
+    let watch: Vec<String> = [a.temperature.clone(), a.humidity.clone()].into_iter().flatten().collect();
+    let a2 = a.clone();
+    follow(&root, watch, move || {
+        let Some(c) = live::active() else { return };
+        let mut parts = vec![];
+        for (class, sensor) in [("temperature", &a2.temperature), ("humidity", &a2.humidity)] {
+            if wanted.iter().any(|w| w == class) {
+                if let Some(e) = sensor.as_ref().and_then(|s| c.entity(s)) {
+                    parts.push(model::state_text(&e));
+                }
+            }
+        }
+        sensors.set_label(&parts.join(" · "));
+        sensors.set_visible(!parts.is_empty());
+    });
+    action::attach(ctx, &root, cfg, None, D::None, D::None);
+    root.upcast()
+}
+
 fn placeholder(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
     let b = frame();
     b.add_css_class("ha-placeholder");
@@ -2571,13 +2921,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn widths() {
-        assert_eq!(width(&json!({"type": "tile"})), 6);
-        assert_eq!(width(&json!({"type": "entities"})), 12);
-        assert_eq!(width(&json!({"type": "tile", "grid_options": {"columns": 4}})), 4);
-        assert_eq!(width(&json!({"type": "tile", "grid_options": {"columns": "full"}})), 12);
-        assert_eq!(width(&json!({"type": "tile", "layout_options": {"grid_columns": 1}})), 3);
-        assert_eq!(width(&json!({"type": "tile", "features": [{"type": "toggle"}], "features_position": "inline"})), 12);
+    fn sizes() {
+        assert_eq!(grid_size(&json!({"type": "tile"})), (6, Some(1)));
+        assert_eq!(grid_size(&json!({"type": "entities"})), (12, None));
+        // Smaller than a tile can be: its smallest size.
+        assert_eq!(grid_size(&json!({"type": "tile", "grid_options": {"columns": 4}})), (6, Some(1)));
+        assert_eq!(grid_size(&json!({"type": "tile", "vertical": true, "grid_options": {"columns": 4, "rows": 2}})), (4, Some(2)));
+        assert_eq!(grid_size(&json!({"type": "tile", "grid_options": {"columns": "full"}})), (12, Some(1)));
+        assert_eq!(grid_size(&json!({"type": "tile", "features": [{"type": "light-brightness"}]})), (6, Some(2)));
+        assert_eq!(grid_size(&json!({"type": "tile", "features": [{"type": "toggle"}], "features_position": "inline"})), (12, Some(1)));
+        assert_eq!(grid_size(&json!({"type": "button", "entity": "light.a"})), (6, Some(2)));
+        assert_eq!(grid_size(&json!({"type": "thermostat"})), (12, Some(5)));
+        assert_eq!(grid_size(&json!({"type": "area", "area": "x"})), (6, Some(3)));
+        assert_eq!(grid_size(&json!({"type": "heading", "grid_options": {"columns": 6}})), (6, None));
+    }
+
+    #[test]
+    fn placing() {
+        // Two tiles a row, a two-row tile next to two one-row tiles, three vertical ones.
+        assert_eq!(place(&[(12, 1), (6, 1), (6, 1), (6, 2), (6, 1), (6, 1), (4, 2), (4, 2), (4, 2)]), vec![(0, 0), (0, 1), (6, 1), (0, 2), (6, 2), (6, 3), (0, 4), (4, 4), (8, 4)]);
+        // A wide card after a half one starts a new row; the next half one doesn't go back.
+        assert_eq!(place(&[(6, 1), (12, 1), (6, 1)]), vec![(0, 0), (0, 1), (0, 2)]);
     }
 
     #[test]

@@ -11,9 +11,6 @@ use gtk::glib;
 use crate::i18n::t;
 use crate::ui::window::Window;
 
-/// Space under a tab's content for the floating tab bar.
-pub const BOTTOM_CLEARANCE: i32 = 104;
-
 pub fn label(text: &str, classes: &[&str]) -> gtk::Label {
     let l = gtk::Label::builder().label(text).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).build();
     for c in classes {
@@ -32,11 +29,6 @@ pub fn wordmark() -> gtk::Label {
     gtk::Label::builder().label("HomeCtrl").css_classes(["ctrl-wordmark"]).build()
 }
 
-/// The 44dp rounded-square bar button (CtrlSquareButton).
-pub fn square_button(icon: &str, tooltip: &str) -> gtk::Button {
-    gtk::Button::builder().icon_name(icon).tooltip_text(tooltip).css_classes(["square-button"]).valign(gtk::Align::Center).build()
-}
-
 /// A plain header with no title and no window buttons.
 fn bare_header() -> adw::HeaderBar {
     let h = adw::HeaderBar::new();
@@ -47,26 +39,20 @@ fn bare_header() -> adw::HeaderBar {
     h
 }
 
-/// A main tab's top bar: wordmark on the left (CtrlTopBar). Actions go in with pack_end.
-pub fn tab_header() -> adw::HeaderBar {
-    let h = bare_header();
-    h.pack_start(&wordmark());
-    h
-}
-
-/// A pushed screen: the square back button, the title (and subtitle), `content` below
-/// (CtrlBackBar). Returns the page and its header (for actions).
+/// A pushed screen with Home Assistant's top bar: the back arrow, the title (and a line above it
+/// for the subtitle, like its breadcrumbs), `content` below. Returns the page and its header (for
+/// actions).
 pub fn page(title: &str, subtitle: Option<&str>, content: &impl IsA<gtk::Widget>) -> (adw::NavigationPage, adw::HeaderBar) {
     let header = bare_header();
-    let back = square_button("go-previous-symbolic", t("Back"));
+    header.add_css_class("ha-toolbar");
+    let back = crate::ui::home::bar_button("mdi-arrow-left-symbolic", t("Back"));
     let tbox = gtk::Box::new(gtk::Orientation::Vertical, 0);
     tbox.set_valign(gtk::Align::Center);
-    tbox.set_margin_start(6);
-    let tl = gtk::Label::builder().label(title).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["back-title"]).build();
-    tbox.append(&tl);
     if let Some(s) = subtitle.filter(|s| !s.is_empty()) {
-        tbox.append(&gtk::Label::builder().label(s).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["meta"]).build());
+        tbox.append(&gtk::Label::builder().label(s).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["ha-breadcrumb"]).build());
     }
+    let tl = gtk::Label::builder().label(title).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["ha-main-title"]).build();
+    tbox.append(&tl);
     header.pack_start(&back);
     header.pack_start(&tbox);
     let tv = adw::ToolbarView::new();

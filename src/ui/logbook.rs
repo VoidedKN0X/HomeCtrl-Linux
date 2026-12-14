@@ -107,23 +107,21 @@ fn hours_chips(on: impl Fn(u32) + 'static) -> gtk::Box {
     chips
 }
 
-pub fn tab(win: &Window, header: &adw::HeaderBar) -> gtk::Widget {
+pub fn tab(win: &Window, header: &gtk::Box) -> gtk::Widget {
     let col = widgets::column();
-    col.set_margin_bottom(widgets::BOTTOM_CLEARANCE);
-    col.append(&widgets::page_title(t("Logbook")));
+    col.set_margin_top(8);
     let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
     {
         let (w, l) = (win.clone(), list.clone());
         col.append(&gtk::ScrolledWindow::builder().vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).child(&hours_chips(move |h| fill(&w, &l, None, h))).build());
     }
     col.append(&list);
-    let refresh = widgets::square_button("view-refresh-symbolic", t("Refresh"));
-    refresh.set_margin_end(6);
+    let refresh = crate::ui::home::bar_button("mdi-refresh-symbolic", t("Refresh"));
     {
         let (w, l) = (win.clone(), list.clone());
         refresh.connect_clicked(move |_| fill(&w, &l, None, prefs::load().logbook_hours));
     }
-    header.pack_end(&refresh);
+    header.append(&refresh);
     // Loaded when the tab is first shown, and again when connected.
     let loaded = Rc::new(std::cell::Cell::new(false));
     {

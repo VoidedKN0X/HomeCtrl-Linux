@@ -2,6 +2,7 @@
 pub mod assist;
 pub mod camera;
 pub mod chart;
+pub mod controls;
 pub mod dashboard;
 pub mod detail;
 pub mod entities;
@@ -11,6 +12,7 @@ pub mod lock;
 pub mod logbook;
 pub mod lovelace;
 pub mod notifications;
+pub mod panels;
 pub mod server;
 pub mod settings;
 pub mod signin;
@@ -40,7 +42,7 @@ pub fn open_target(win: &Window, target: &str) {
         ("add-server", _) => signin::open(win, None),
         ("signin", _) => signin::open(win, crate::data::servers::active().map(|s| s.id).as_deref()),
         _ if !signed_in => {}
-        ("home" | "entities" | "assist" | "logbook", None) => win.select_tab(head),
+        ("home" | "entities" | "assist" | "logbook" | "history" | "energy" | "media" | "todo" | "calendar" | "search", None) => win.select_tab(head),
         ("entity", Some(id)) => {
             let (w, id) = (win.clone(), id.to_string());
             when_loaded(move || detail::open(&w, &id));
