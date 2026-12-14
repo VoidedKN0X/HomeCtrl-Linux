@@ -184,3 +184,92 @@ toast { border-radius: 999px; }
 .flush-group list.group-body { margin: 0; }
 .flush-group .group-title { margin-left: 16px; margin-right: 16px; }
 .flush-group .group-footer { margin-left: 16px; margin-right: 16px; }
+
+/* Home Assistant dashboards (Lovelace), drawn natively */
+.dash-picker { padding: 0; margin: 0; min-height: 0; border-radius: 16px; }
+.dash-picker .page-title { margin-right: 0; }
+.ha-view { margin-bottom: 8px; }
+.ha-card { padding: 14px; border-radius: 22px; background: var(--ctrl-surface); }
+.ha-card.flush { padding: 0; }
+.ha-card-inner { padding: 12px 14px 14px 14px; }
+.ha-card .ha-card-picture { border-radius: 22px 22px 0 0; background: var(--ctrl-raised); }
+.ha-picture-card { border-radius: 22px; }
+.ha-picture-card picture { border-radius: 22px; background: var(--ctrl-raised); }
+.ha-picture-bar { background: rgba(0, 0, 0, 0.5); padding: 6px 12px; border-radius: 0 0 22px 22px; min-height: 36px; }
+.ha-picture-bar .on-dark, .ha-picture-bar label { color: #FFFFFF; }
+.ha-glance-icon { color: #FFFFFF; min-width: 36px; min-height: 36px; padding: 0; }
+.ha-glance-icon.lit { color: #FFC107; }
+.card-title { font-weight: 600; font-size: 16px; }
+.card-note { font-size: 13px; }
+.ha-row { min-height: 44px; }
+.ha-row-name { font-size: 14px; }
+.ha-row-button { min-height: 32px; padding: 0 12px; font-weight: 600; color: var(--ctrl-accent-text); }
+.ha-row-section { font-family: monospace; font-size: 11px; letter-spacing: 0.06em; color: var(--ctrl-muted); margin-top: 8px; }
+.ha-heading { margin: 12px 4px 0 4px; }
+.ha-heading-text { font-weight: 700; font-size: 18px; letter-spacing: -0.01em; }
+.ha-heading-subtitle { margin: 4px 4px 0 4px; }
+.ha-heading-subtitle-text { font-family: monospace; font-size: 12px; color: var(--ctrl-muted); letter-spacing: 0.04em; }
+.ha-badges { margin: 0 0 2px 0; }
+.ha-badge { padding: 6px 12px; border-radius: 999px; background: var(--ctrl-surface); border: 1px solid var(--ctrl-border); font-size: 13px; font-weight: 500; }
+.ha-heading-badge { padding: 3px 9px; border-radius: 999px; background: var(--ctrl-raised); font-size: 12px; }
+.ha-badge.unavailable, .ha-heading-badge.unavailable, .ha-row.unavailable { opacity: 0.55; }
+.ha-entity-name { font-size: 14px; }
+.ha-entity-value { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; }
+.ha-big-value { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
+.ha-gauge-value { font-size: 22px; font-weight: 700; }
+.ha-feature { min-height: 36px; }
+.ha-feature-button { min-height: 36px; border-radius: 12px; background: var(--ctrl-raised); }
+.ha-feature-value { font-weight: 600; }
+.ha-light-button { min-width: 76px; min-height: 76px; border-radius: 999px; background: var(--ctrl-raised); padding: 0; }
+.ha-text-only { padding: 0 4px; }
+.ha-todo-item { min-height: 36px; }
+.ha-stack-title { margin: 0 4px; }
+.ha-glance-name { font-size: 12px; color: var(--ctrl-muted); }
+.ha-placeholder { border: 1px dashed var(--ctrl-border); }
+.ha-mode-chips button { min-height: 32px; }
+.device-title { margin: 2px 32px 8px 32px; font-family: monospace; font-size: 12px; color: var(--ctrl-muted); }
+.tappable:active { opacity: 0.85; }
+.tile-icon.hc-accent, .ha-light-button.hc-accent { background: var(--accent-bg-color); color: var(--accent-fg-color); }
+image.hc-accent { color: var(--ctrl-accent-text); }
+.tile-icon.hc-red, .ha-light-button.hc-red { background: color-mix(in srgb, #F44336 24%, transparent); color: #F44336; }
+image.hc-red { color: #F44336; }
+.tile-icon.hc-pink, .ha-light-button.hc-pink { background: color-mix(in srgb, #E91E63 24%, transparent); color: #E91E63; }
+image.hc-pink { color: #E91E63; }
+.tile-icon.hc-purple, .ha-light-button.hc-purple { background: color-mix(in srgb, #926BC7 24%, transparent); color: #926BC7; }
+image.hc-purple { color: #926BC7; }
+.tile-icon.hc-deep-purple, .ha-light-button.hc-deep-purple { background: color-mix(in srgb, #6E41AB 24%, transparent); color: #6E41AB; }
+image.hc-deep-purple { color: #6E41AB; }
+.tile-icon.hc-indigo, .ha-light-button.hc-indigo { background: color-mix(in srgb, #3F51B5 24%, transparent); color: #3F51B5; }
+image.hc-indigo { color: #3F51B5; }
+.tile-icon.hc-blue, .ha-light-button.hc-blue { background: color-mix(in srgb, #2196F3 24%, transparent); color: #2196F3; }
+image.hc-blue { color: #2196F3; }
+.tile-icon.hc-light-blue, .ha-light-button.hc-light-blue { background: color-mix(in srgb, #03A9F4 24%, transparent); color: #03A9F4; }
+image.hc-light-blue { color: #03A9F4; }
+.tile-icon.hc-cyan, .ha-light-button.hc-cyan { background: color-mix(in srgb, #00BCD4 24%, transparent); color: #00BCD4; }
+image.hc-cyan { color: #00BCD4; }
+.tile-icon.hc-teal, .ha-light-button.hc-teal { background: color-mix(in srgb, #009688 24%, transparent); color: #009688; }
+image.hc-teal { color: #009688; }
+.tile-icon.hc-green, .ha-light-button.hc-green { background: color-mix(in srgb, #4CAF50 24%, transparent); color: #4CAF50; }
+image.hc-green { color: #4CAF50; }
+.tile-icon.hc-light-green, .ha-light-button.hc-light-green { background: color-mix(in srgb, #8BC34A 24%, transparent); color: #8BC34A; }
+image.hc-light-green { color: #8BC34A; }
+.tile-icon.hc-lime, .ha-light-button.hc-lime { background: color-mix(in srgb, #CDDC39 24%, transparent); color: #CDDC39; }
+image.hc-lime { color: #CDDC39; }
+.tile-icon.hc-yellow, .ha-light-button.hc-yellow { background: color-mix(in srgb, #FFEB3B 24%, transparent); color: #FFEB3B; }
+image.hc-yellow { color: #FFEB3B; }
+.tile-icon.hc-amber, .ha-light-button.hc-amber { background: color-mix(in srgb, #FFC107 24%, transparent); color: #FFC107; }
+image.hc-amber { color: #FFC107; }
+.tile-icon.hc-orange, .ha-light-button.hc-orange { background: color-mix(in srgb, #FF9800 24%, transparent); color: #FF9800; }
+image.hc-orange { color: #FF9800; }
+.tile-icon.hc-deep-orange, .ha-light-button.hc-deep-orange { background: color-mix(in srgb, #FF6F22 24%, transparent); color: #FF6F22; }
+image.hc-deep-orange { color: #FF6F22; }
+.tile-icon.hc-brown, .ha-light-button.hc-brown { background: color-mix(in srgb, #795548 24%, transparent); color: #795548; }
+image.hc-brown { color: #795548; }
+.tile-icon.hc-grey, .ha-light-button.hc-grey { background: color-mix(in srgb, #9E9E9E 24%, transparent); color: #9E9E9E; }
+image.hc-grey { color: #9E9E9E; }
+.tile-icon.hc-blue-grey, .ha-light-button.hc-blue-grey { background: color-mix(in srgb, #607D8B 24%, transparent); color: #607D8B; }
+image.hc-blue-grey { color: #607D8B; }
+.tile-icon.hc-black, .ha-light-button.hc-black { background: color-mix(in srgb, #000000 24%, transparent); color: #000000; }
+image.hc-black { color: #000000; }
+.tile-icon.hc-white, .ha-light-button.hc-white { background: color-mix(in srgb, #FFFFFF 24%, transparent); color: #FFFFFF; }
+image.hc-white { color: #FFFFFF; }

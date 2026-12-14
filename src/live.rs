@@ -59,6 +59,10 @@ impl Entity {
 pub struct Area {
     pub id: String,
     pub name: String,
+    /// "mdi:sofa"
+    pub icon: Option<String>,
+    /// A picture path on the server ("/api/image/serve/…").
+    pub picture: Option<String>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -71,6 +75,8 @@ pub struct RegEntry {
     pub category: bool,
     /// Decimals to show (the entity's display precision).
     pub precision: Option<u64>,
+    /// The icon set in Home Assistant ("mdi:lamp").
+    pub icon: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -92,6 +98,8 @@ pub enum Change {
     Entities(Rc<Vec<String>>),
     Registry,
     Notifications,
+    /// A dashboard was changed in Home Assistant (its url_path; None = the default one).
+    Lovelace(Option<String>),
 }
 
 // ---------------------------------------------------------------- the pipe (Tokio side)
@@ -208,6 +216,8 @@ pub struct Conn {
     /// Persistent notifications by id.
     pub notifications: RefCell<BTreeMap<String, Value>>,
     pub ha_version: RefCell<String>,
+    /// The signed-in user (auth/current_user): id, name, is_admin.
+    pub user: RefCell<Value>,
     loaded: Cell<bool>,
     out: RefCell<Option<tokio::sync::mpsc::UnboundedSender<String>>>,
     guard: RefCell<Option<rt::TaskGuard>>,
@@ -223,7 +233,7 @@ pub struct Conn {
 
 thread_local! {
     static CONNS: RefCell<HashMap<String, Rc<Conn>>> = RefCell::new(HashMap::new());
-    static WATCHERS: RefCell<Vec<(glib::WeakRef<gtk::Widget>, String, Rc<dyn Fn(&Change)>)>> = const { RefCell::new(Vec::new()) };
+    static WATCHERS: RefCell<Vec<Watcher>> = const { RefCell::new(Vec::new()) };
     static HOOKS: RefCell<Vec<Rc<dyn Fn(&Rc<Conn>)>>> = const { RefCell::new(Vec::new()) };
     static LISTENERS: RefCell<Vec<Rc<dyn Fn(&str, &Change)>>> = const { RefCell::new(Vec::new()) };
 }
@@ -250,6 +260,7 @@ impl Conn {
             config: RefCell::new(Value::Null),
             notifications: RefCell::new(BTreeMap::new()),
             ha_version: RefCell::new(String::new()),
+            user: RefCell::new(Value::Null),
             loaded: Cell::new(false),
             out: RefCell::new(None),
             guard: RefCell::new(None),
@@ -381,7 +392,7 @@ impl Conn {
                         Ok(m["result"].clone())
                     } else {
                         let msg = m["error"]["message"].as_str().unwrap_or("").to_string();
-                        Err(ApiError::Message(if msg.is_empty() { crate::i18n::t("Home Assistant couldn't do that.").to_string() } else { msg }))
+                        Err(ApiError::Ha(m["error"]["code"].as_str().unwrap_or("").to_string(), msg))
                     };
                     let _ = tx.try_send(r);
                 }
@@ -477,6 +488,9 @@ impl Conn {
         let me = self.clone();
         rt::spawn_local(async move {
             me.load_registries().await;
+            if let Ok(u) = me.call(json!({"type": "auth/current_user"})).await {
+                me.user.replace(u);
+            }
             if let Ok(c) = me.call(json!({"type": "get_config"})).await {
                 // A server added with only an address gets Home Assistant's own name.
                 let name = c["location_name"].as_str().unwrap_or("").to_string();
@@ -505,6 +519,13 @@ impl Conn {
                 }
             });
         }
+        let me = Rc::downgrade(self);
+        self.subscribe(json!({"type": "subscribe_events", "event_type": "lovelace_updated"}), move |ev| {
+            if let Some(c) = me.upgrade() {
+                let path = ev["data"]["url_path"].as_str().map(str::to_owned);
+                emit(&c.server_id, &Change::Lovelace(path));
+            }
+        });
         let me = Rc::downgrade(self);
         self.notifications.borrow_mut().clear();
         self.subscribe(json!({"type": "persistent_notification/subscribe"}), move |ev| {
@@ -539,7 +560,12 @@ impl Conn {
 
     async fn load_registries(&self) {
         if let Ok(v) = self.call(json!({"type": "config/area_registry/list"})).await {
-            let mut areas: Vec<Area> = v.as_array().into_iter().flatten().map(|a| Area { id: a["area_id"].as_str().unwrap_or("").into(), name: a["name"].as_str().unwrap_or("").into() }).collect();
+            let mut areas: Vec<Area> = v.as_array().into_iter().flatten().map(|a| Area {
+                id: a["area_id"].as_str().unwrap_or("").into(),
+                name: a["name"].as_str().unwrap_or("").into(),
+                icon: a["icon"].as_str().map(str::to_owned),
+                picture: a["picture"].as_str().map(str::to_owned),
+            }).collect();
             areas.sort_by_key(|a| a.name.to_lowercase());
             self.areas.replace(areas);
         }
@@ -557,11 +583,12 @@ impl Conn {
             for e in v["entities"].as_array().into_iter().flatten() {
                 reg.insert(
                     e["ei"].as_str().unwrap_or("").to_string(),
-                    RegEntry { name: e["en"].as_str().map(str::to_owned), area_id: e["ai"].as_str().map(str::to_owned), device_id: e["di"].as_str().map(str::to_owned), hidden: e["hb"].as_bool().unwrap_or(false), category: e.get("ec").is_some_and(|c| !c.is_null()), precision: e["dp"].as_u64() },
+                    RegEntry { name: e["en"].as_str().map(str::to_owned), area_id: e["ai"].as_str().map(str::to_owned), device_id: e["di"].as_str().map(str::to_owned), hidden: e["hb"].as_bool().unwrap_or(false), category: e.get("ec").is_some_and(|c| !c.is_null()), precision: e["dp"].as_u64(), icon: e["ic"].as_str().map(str::to_owned) },
                 );
             }
         } else if let Ok(v) = self.call(json!({"type": "config/entity_registry/list"})).await {
-            for e in v.as_array().into_iter().flatten() {
+            // Disabled entities have no state and aren't shown anywhere (list_for_display leaves them out too).
+            for e in v.as_array().into_iter().flatten().filter(|e| e["disabled_by"].is_null()) {
                 reg.insert(
                     e["entity_id"].as_str().unwrap_or("").to_string(),
                     RegEntry {
@@ -571,6 +598,7 @@ impl Conn {
                         hidden: !e["hidden_by"].is_null(),
                         category: !e["entity_category"].is_null(),
                         precision: e["options"]["sensor"]["display_precision"].as_u64().or(e["options"]["sensor"]["suggested_display_precision"].as_u64()),
+                        icon: e["icon"].as_str().or(e["original_icon"].as_str()).map(str::to_owned),
                     },
                 );
             }
@@ -722,9 +750,29 @@ impl Conn {
         self.areas.borrow().iter().find(|a| a.id == area_id).map(|a| a.name.clone())
     }
 
-    /// Shown on the dashboard: not hidden, not a configuration or diagnostic entity.
+    /// Shown on HomeCtrl's own dashboard, as on Home Assistant's generated one: not hidden, not a
+    /// configuration or diagnostic entity (unless "Show hidden and diagnostic entities" is on).
     pub fn visible(&self, id: &str) -> bool {
+        if crate::data::prefs::load().show_hidden {
+            return true;
+        }
         self.registry.borrow().get(id).is_none_or(|r| !r.hidden && !r.category)
+    }
+
+    /// The device an entity belongs to: (device id, its name).
+    pub fn device_of(&self, id: &str) -> Option<(String, String)> {
+        let d = self.registry.borrow().get(id)?.device_id.clone()?;
+        let name = self.devices.borrow().get(&d).map(|(n, _)| n.clone()).unwrap_or_default();
+        Some((d, name))
+    }
+
+    /// The signed-in user is an administrator.
+    pub fn is_admin(&self) -> bool {
+        self.user.borrow()["is_admin"].as_bool().unwrap_or(false)
+    }
+
+    pub fn user_id(&self) -> String {
+        self.user.borrow()["id"].as_str().unwrap_or("").to_string()
     }
 
     pub fn location_name(&self) -> String {
@@ -746,7 +794,26 @@ pub fn conn(id: &str) -> Option<Rc<Conn>> {
 
 /// The connection of the server the window shows.
 pub fn active() -> Option<Rc<Conn>> {
-    servers::active().and_then(|s| conn(&s.id))
+    active_id().and_then(|id| conn(&id))
+}
+
+fn active_id() -> Option<String> {
+    #[cfg(test)]
+    if let Some(id) = TEST_ACTIVE.with(|t| t.borrow().clone()) {
+        return Some(id);
+    }
+    servers::active().map(|s| s.id)
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_ACTIVE: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+/// Testing: an unsaved connection stands in for the active server (cards, actions).
+#[cfg(test)]
+pub fn set_active_for_test(id: Option<&str>) {
+    TEST_ACTIVE.with(|t| t.replace(id.map(str::to_owned)));
 }
 
 /// Testing: a connection to a server that isn't saved, with the window's subscriptions.
@@ -823,7 +890,28 @@ pub fn on_connected(f: impl Fn(&Rc<Conn>) + 'static) {
 /// Calls `f` with every change on server `id` while `owner` lives ("" = the active server).
 pub fn watch(owner: &impl IsA<gtk::Widget>, id: &str, f: impl Fn(&Change) + 'static) {
     let w = owner.upcast_ref::<gtk::Widget>().downgrade();
-    WATCHERS.with(|l| l.borrow_mut().push((w, id.to_string(), Rc::new(f))));
+    WATCHERS.with(|l| l.borrow_mut().push(Watcher { owner: w, server: id.to_string(), f: Rc::new(f), rooted: Cell::new(false) }));
+}
+
+/// Someone who wants changes while its widget lives. Closures often hold their own widget, so a
+/// widget that was in the window and has left it (a rebuilt dashboard, a closed screen) also ends it.
+struct Watcher {
+    owner: glib::WeakRef<gtk::Widget>,
+    server: String,
+    f: Rc<dyn Fn(&Change)>,
+    rooted: Cell<bool>,
+}
+
+impl Watcher {
+    fn alive(&self) -> bool {
+        let Some(w) = self.owner.upgrade() else { return false };
+        if w.root().is_some() {
+            self.rooted.set(true);
+            true
+        } else {
+            !self.rooted.get()
+        }
+    }
 }
 
 /// Like [watch], only for changes to entity `entity_id` (and full reloads).
@@ -846,11 +934,11 @@ fn emit(server_id: &str, change: &Change) {
     for f in all {
         f(server_id, change);
     }
-    let active = servers::active().map(|s| s.id).unwrap_or_default();
+    let active = active_id().unwrap_or_default();
     let list: Vec<_> = WATCHERS.with(|w| {
         let mut w = w.borrow_mut();
-        w.retain(|(r, _, _)| r.upgrade().is_some());
-        w.iter().filter(|(_, id, _)| *id == server_id || (id.is_empty() && server_id == active)).map(|(_, _, f)| f.clone()).collect()
+        w.retain(Watcher::alive);
+        w.iter().filter(|x| x.server == server_id || (x.server.is_empty() && server_id == active)).map(|x| x.f.clone()).collect()
     });
     for f in list {
         f(change);

@@ -43,6 +43,8 @@ pub enum ApiError {
     Locked,
     NoAddress,
     Message(String),
+    /// An error result over the WebSocket API: its code ("config_not_found") and message.
+    Ha(String, String),
 }
 
 impl std::fmt::Display for ApiError {
@@ -73,6 +75,8 @@ impl ApiError {
             ApiError::Locked => t("HomeCtrl is locked. Unlock it and try again.").into(),
             ApiError::NoAddress => t("No address is set for this server.").into(),
             ApiError::Message(m) => m.clone(),
+            ApiError::Ha(_, m) if !m.is_empty() => m.clone(),
+            ApiError::Ha(..) => t("Home Assistant couldn't do that.").into(),
         }
     }
 

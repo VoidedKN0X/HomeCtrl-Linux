@@ -86,6 +86,15 @@ pub async fn picture(s: &Session, path: &str) -> Result<Vec<u8>, ApiError> {
     s.get_bytes(path).await
 }
 
+/// A picture on another site (a dashboard's image): fetched without the sign-in.
+pub async fn public_picture(u: &str) -> Result<Vec<u8>, ApiError> {
+    let r = super::http_client(None, Some(20)).get(u).send().await.map_err(|e| ApiError::from_reqwest(&e))?;
+    if !r.status().is_success() {
+        return Err(ApiError::Status(r.status().as_u16(), None));
+    }
+    super::bytes_at_most(r, super::MAX_IMAGE_BYTES).await
+}
+
 /// The camera's MJPEG stream through Home Assistant, as JPEG frames.
 pub async fn camera_stream(s: &Session, entity_id: &str) -> Result<impl Stream<Item = Vec<u8>> + Send + 'static, ApiError> {
     let r = s.stream(&format!("api/camera_proxy_stream/{entity_id}")).await?;

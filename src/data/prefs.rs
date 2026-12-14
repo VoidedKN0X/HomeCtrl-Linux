@@ -30,6 +30,13 @@ pub struct Prefs {
     pub logbook_hours: u32,
     /// History graphs: hours shown.
     pub history_hours: u32,
+    /// Home shows the dashboards made in Home Assistant (Lovelace) instead of HomeCtrl's own layout.
+    pub use_dashboards: bool,
+    /// The dashboard Home starts with, per server id: its url_path, "" for the default dashboard,
+    /// "#entities" for HomeCtrl's own layout.
+    pub start_dashboards: std::collections::HashMap<String, String>,
+    /// Hidden entities and configuration/diagnostic entities are shown too.
+    pub show_hidden: bool,
 }
 
 impl Default for Prefs {
@@ -45,6 +52,9 @@ impl Default for Prefs {
             assist_agent: String::new(),
             logbook_hours: 24,
             history_hours: 24,
+            use_dashboards: true,
+            start_dashboards: Default::default(),
+            show_hidden: false,
         }
     }
 }

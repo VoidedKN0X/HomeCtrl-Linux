@@ -8,6 +8,7 @@ mod data;
 mod fmt;
 mod i18n;
 mod live;
+mod lovelace;
 mod model;
 mod notify;
 mod rt;

@@ -9,6 +9,7 @@ pub mod favourites;
 pub mod home;
 pub mod lock;
 pub mod logbook;
+pub mod lovelace;
 pub mod notifications;
 pub mod server;
 pub mod settings;
@@ -24,7 +25,7 @@ use window::Window;
 /// Opens what a notification, a desktop action, a homectrl:// link or HOMECTRL_PAGE points at: a tab
 /// ("home", "entities", "assist", "logbook"), "entity/<id>", "camera/<id>", "logbook/<id>",
 /// "quick/<id>", "notifications[/<server>]", "you", "settings", "server[/<id>]", "favourites", "signin", "add-server",
-/// "search", "app-lock", "assist/<question>".
+/// "search", "app-lock", "assist/<question>", "dashboards", "dashboard/<url_path>[/<view>]".
 pub fn open_target(win: &Window, target: &str) {
     if crate::data::lock::enabled() && !crate::data::lock::is_open() {
         lock::open_after_unlock(target);
@@ -74,6 +75,18 @@ pub fn open_target(win: &Window, target: &str) {
             when_loaded(move || favourites::open(&w));
         }
         ("search", _) => entities::focus_search(win),
+        // The list of dashboards.
+        ("dashboards", None) => {
+            win.select_tab("home");
+            when_loaded(lovelace::pick);
+        }
+        // A dashboard (and view) on Home: "dashboard/<url_path>[/<view>]", "dashboard/lovelace/1".
+        ("dashboard", Some(path)) => {
+            win.select_tab("home");
+            let p = path.to_string();
+            // "dashboard/#entities": HomeCtrl's own layout.
+            when_loaded(move || if p.starts_with('#') { lovelace::show(&p) } else { lovelace::navigate(&format!("/{p}")) });
+        }
         ("app-lock", _) => lock::pin_request(win, lock::Request::Enable, || {}),
         _ => {}
     }

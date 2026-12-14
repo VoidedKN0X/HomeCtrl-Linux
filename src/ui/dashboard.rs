@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Home: the hero (what's on, the weather, the connection), chips for Favourites and every area,
-//! then tiles: favourites first, then each area, then what has no area, by kind.
+//! HomeCtrl's own layout of Home ("All entities"): the hero (what's on, the weather, the
+//! connection), chips for Favourites and every area, then tiles: favourites first, then each area
+//! (by device, as Home Assistant's generated dashboard does), then what has no area, by kind.
+//! Hidden, configuration and diagnostic entities stay out unless Settings says otherwise.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
@@ -140,13 +142,13 @@ fn hero(win: &Window) -> gtk::Box {
     h
 }
 
-/// The Home tab.
-pub fn tab(win: &Window, header: &adw::HeaderBar) -> gtk::Widget {
-    let _ = header;
-    let outer = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let col = widgets::column();
-    col.set_margin_bottom(widgets::BOTTOM_CLEARANCE);
-    col.append(&widgets::page_title(t("Home")));
+fn device_title(text: &str) -> gtk::Label {
+    gtk::Label::builder().label(text).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["device-title"]).build()
+}
+
+/// The layout under Home's title (the Home tab puts it in its scrolled column).
+pub fn content(win: &Window) -> gtk::Box {
+    let col = gtk::Box::new(gtk::Orientation::Vertical, 0);
     col.append(&hero(win));
     // Chips: All, Favourites, each area.
     let chips = gtk::Box::new(gtk::Orientation::Horizontal, 8);
@@ -233,26 +235,15 @@ pub fn tab(win: &Window, header: &adw::HeaderBar) -> gtk::Widget {
                     if !favs.is_empty() {
                         show_favs(&content, true);
                     }
-                    for a in &areas {
-                        let in_area: Vec<String> = ids.iter().filter(|i| c.area_of(i).as_deref() == Some(a.id.as_str())).cloned().collect();
-                        if in_area.is_empty() {
-                            continue;
+                    // By area, inside an area by device; the rest by kind.
+                    for (_, title, groups) in crate::lovelace::grouped(&c, &ids) {
+                        content.append(&section_title(&title));
+                        for (dev, list) in groups {
+                            if !dev.is_empty() {
+                                content.append(&device_title(&dev));
+                            }
+                            add_tiles(&win, &content, &list);
                         }
-                        content.append(&section_title(&a.name));
-                        add_tiles(&win, &content, &in_area);
-                    }
-                    let rest: Vec<String> = ids.iter().filter(|i| c.area_of(i).is_none_or(|a| !areas.iter().any(|x| x.id == a))).cloned().collect();
-                    let mut by_domain: Vec<(&str, Vec<String>)> = vec![];
-                    for id in rest {
-                        let d = model::domain_name(id.split('.').next().unwrap_or(""));
-                        match by_domain.iter_mut().find(|(n, _)| *n == d) {
-                            Some((_, v)) => v.push(id),
-                            None => by_domain.push((d, vec![id])),
-                        }
-                    }
-                    for (d, list) in by_domain {
-                        content.append(&section_title(d));
-                        add_tiles(&win, &content, &list);
                     }
                     if ids.is_empty() {
                         content.append(&widgets::status_page("homectrl-home-symbolic", t("Nothing here yet"), Some(t("Home Assistant has no devices or entities to show."))));
@@ -317,8 +308,7 @@ pub fn tab(win: &Window, header: &adw::HeaderBar) -> gtk::Widget {
             }
         });
     }
-    outer.append(&widgets::scroll(&col));
-    outer.upcast()
+    col
 }
 
 thread_local! {

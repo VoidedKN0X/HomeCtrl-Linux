@@ -104,6 +104,7 @@ pub fn on_unlocked() {
 /// After a server is removed: its connection, notifications and pictures go.
 pub fn forget_server_data(id: &str) {
     crate::live::forget(id);
+    crate::lovelace::forget(id);
     crate::notify::forget_server(id);
     crate::api::forget_sessions();
     let _ = std::fs::remove_dir_all(prefs::cache_dir());

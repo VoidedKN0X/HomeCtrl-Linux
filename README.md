@@ -20,8 +20,38 @@ Phosh), in Rust with GTK4 and libadwaita. Part of the Ctrl series by VKNXWorks, 
 - **Live**: every state as it changes over Home Assistant's WebSocket API (subscribe_entities), with
   areas, devices and the entity registry; reconnects by itself with a growing pause, and a banner
   when it can't
-- **Home**: a hero with the lights that are on, open covers and locks, the weather and the
-  connection; chips for **All**, **Favourites** and every **area**; tiles by area and by kind.
+- **Your Home Assistant dashboards** on Home, drawn natively, as the companion app shows them:
+  - every dashboard you can see (the default one first, as in the app's sidebar; storage and YAML
+    dashboards; Home Assistant's generated default when you haven't made one), picked from the title,
+    with the **start dashboard** of your choice in Settings
+  - **views** as chips with their titles and icons (and who may see them), **subviews** as screens with
+    a back button, and taps that **navigate** between views and dashboards
+  - **sections** views (headings, a grid of cards, badges on top), **masonry**, **panel** and
+    **sidebar** views (one column on a phone); visibility rules of views, sections, cards and badges
+    (state, numeric state, screen, user, time, and/or/not)
+  - cards: **tile** (with brightness, cover buttons and position, target temperature, HVAC and preset
+    modes, fan speed, toggle and volume features), **entities** (with section, divider, button,
+    attribute, weblink, text, buttons and conditional rows, and the header toggle), **button**,
+    **glance**, **heading** (with its badges), **entity**, **sensor** (with its graph), **gauge**,
+    **history graph**, **statistics graph**, **thermostat**, **humidifier**, **light**, **media
+    control**, **weather forecast**, **alarm panel** (with its code), **area** (picture, sensors,
+    alerts, toggles), **picture**, **picture entity**, **picture glance**, **markdown** (with
+    templates, rendered and followed live by Home Assistant), **logbook**, **to-do list** (check, add),
+    **calendar** (the coming week), **grid**, **vertical and horizontal stack**, **conditional**,
+    **entity filter**, and **web pages** (iframe, webpage) with a button to open them in the browser
+  - Home Assistant's **state colours** and icons, names from the card or the entity, and taps as
+    configured: tap, hold and double tap with toggle, more info (HomeCtrl's details), perform action,
+    navigate, open a link, Assist, none, and confirmations
+  - cards HomeCtrl can't draw (custom cards, maps) become a tidy card with the entities they use, so
+    nothing becomes unusable
+  - **live**: states as they change, and a dashboard changed in Home Assistant is fetched again; the
+    last dashboards are kept per server, so Home shows at once, also offline
+  - **All entities**: HomeCtrl's own layout (below), also as the whole of Home with "Use my Home
+    Assistant dashboards" off in Settings
+- **HomeCtrl's own layout** ("All entities"): a hero with the lights that are on, open covers and locks, the weather and the
+  connection; chips for **All**, **Favourites** and every **area**; tiles by area (by device inside an
+area, like Home Assistant's generated dashboard) and by kind; hidden, configuration and diagnostic
+entities left out as in Home Assistant, unless "Show hidden and diagnostic entities" is on.
   A tap on a tile's icon does the quick thing (toggle, open or close, lock or unlock, run, press,
   play or pause); a tap on the tile opens its details. Cameras, weather and media players get wide
   cards (live picture, temperature and forecast, artwork and playback)
@@ -100,10 +130,13 @@ settings folder and keyring items, no autostart entry unless `HOMECTRL_TEST_AUTO
 `HOMECTRL_SEED="<address>|<token>"` adds a server, `HOMECTRL_SEED_BACKGROUND=1` turns on every
 background feature for it, `HOMECTRL_THEME=light|dark|black` and `HOMECTRL_WALLPAPER=0` set the look,
 `HOMECTRL_TAB=home|entities|assist|logbook` opens a tab, `HOMECTRL_PAGE=you|settings|server|favourites|
-notifications|entity/<id>|camera/<id>|logbook/<id>|quick/<id>|assist/<question>|add-server|app-lock`
+notifications|entity/<id>|camera/<id>|logbook/<id>|quick/<id>|assist/<question>|add-server|app-lock|
+dashboards|dashboard/<url_path>[/<view>]|dashboard/#entities`
 opens a screen (several with commas; the same targets work with `homectrl --open <target>` and
 `homectrl://<target>`), `HOMECTRL_SCROLL=<px>` scrolls it, `HOMECTRL_DEBUG=1` logs (never secrets).
-Integration tests run against a local Home Assistant Core (`src/it.rs`).
+Integration tests run against a local Home Assistant Core (`src/it.rs`); `it_dashboards` expects
+test dashboards `test-sections`, `test-masonry` and `admin-only` (made with `lovelace/config/save`),
+a YAML dashboard `yaml-test`, and runs with `XDG_CONFIG_HOME` in /tmp.
 
 ## Licence
 
@@ -116,8 +149,12 @@ widgets, quick-settings tiles or Android Auto; no Wear OS; no NFC tags; no locat
 enter/leave (postmarketOS phones have no shared location service HomeCtrl could rely on in the
 background), and no sensors Android has but Linux doesn't expose (steps, activity, next alarm, Do not
 disturb); notification commands meant for Android phones (`command_*`, `request_location_update`) are
-ignored. There is no web view, so Home Assistant's own dashboards (Lovelace), the settings pages and
-add-ons aren't shown: HomeCtrl builds its own native dashboard from your areas and favourites. Assist
+ignored. There is no web view: your dashboards are drawn natively, but **custom cards** (JavaScript
+add-ons to Home Assistant's web interface, such as Mushroom or button-card) and **web content**
+(iframe and webpage cards, which open in the browser instead) aren't rendered, **maps** aren't drawn
+(their people and places are listed), dashboard **themes** and card-mod styles aren't applied, a few
+newer card types show as a list of their entities and newer tile features are left out (the details
+sheet has every control), and Home Assistant's settings pages and add-ons aren't shown. Assist
 takes typed sentences only: Phosh has no system speech recogniser. Camera streams use Home
 Assistant's MJPEG proxy, not WebRTC or HLS. Notifications can't be hidden from the lock screen by
 the app itself (use "Private notifications" with the app lock), and the window can't be hidden from

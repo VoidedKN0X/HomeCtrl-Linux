@@ -73,6 +73,38 @@ fn build(win: &Window, col: &gtk::Box) {
     }));
     col.append(&g.root);
 
+    // Home: the dashboards made in Home Assistant, or HomeCtrl's own layout.
+    let g = widgets::Group::new(Some(t("Home")));
+    {
+        let (w, c2) = (win.clone(), col.clone());
+        g.add(&widgets::switch_row(t("Use my Home Assistant dashboards"), Some(t("Home shows the dashboards you made in Home Assistant, as the companion app does. Off: HomeCtrl's own layout by area.")), Some("view-grid-symbolic"), p.use_dashboards, move |on| {
+            prefs::update(|p| p.use_dashboards = on);
+            crate::ui::lovelace::rebuild();
+            let (w, c2) = (w.clone(), c2.clone());
+            gtk::glib::idle_add_local_once(move || rebuild(&w, &c2));
+        }));
+    }
+    if p.use_dashboards {
+        if let Some(s) = crate::data::servers::active() {
+            let mut opts: Vec<(String, String)> = crate::lovelace::dashboards(&s.id).into_iter().map(|d| (d.key, d.title)).collect();
+            opts.push((crate::lovelace::OWN.to_string(), t("All entities").to_string()));
+            let cur = p.start_dashboards.get(&s.id).cloned().filter(|k| opts.iter().any(|(o, _)| o == k)).unwrap_or_else(|| opts[0].0.clone());
+            let id = s.id.clone();
+            g.add(&widgets::choice_row(win, t("Start dashboard"), Some("homectrl-home-symbolic"), opts, cur, move |k| {
+                let id = id.clone();
+                prefs::update(|p| {
+                    p.start_dashboards.insert(id, k);
+                });
+                crate::ui::lovelace::rebuild();
+            }));
+        }
+    }
+    g.add(&widgets::switch_row(t("Show hidden and diagnostic entities"), Some(t("Also show entities hidden in Home Assistant, and configuration and diagnostic entities, on HomeCtrl's own layout and on generated dashboards.")), Some("view-reveal-symbolic"), p.show_hidden, |on| {
+        prefs::update(|p| p.show_hidden = on);
+        crate::ui::lovelace::rebuild();
+    }));
+    col.append(&g.root);
+
     // Privacy and security.
     let g = widgets::Group::new(Some(t("Privacy and security"))).with_footer(t("HomeCtrl has no analytics or tracking. It only connects to the Home Assistant servers you add."));
     {

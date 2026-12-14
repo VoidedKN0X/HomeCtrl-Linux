@@ -176,7 +176,7 @@ pub fn page(win: &Window) -> adw::NavigationPage {
         let content = match tab.name {
             "home" => {
                 h.pack_end(&bell(win));
-                crate::ui::dashboard::tab(win, &h)
+                crate::ui::lovelace::tab(win, &h)
             }
             "entities" => crate::ui::entities::tab(win, &h),
             "assist" => crate::ui::assist::tab(win, &h),
