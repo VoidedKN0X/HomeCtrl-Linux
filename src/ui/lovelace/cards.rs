@@ -15,6 +15,7 @@ use gtk::glib;
 use serde_json::{Value, json};
 
 use super::action::{self, Default as D};
+use super::fit::{Fit, ScaledIcon, SectionGrid, fit};
 use super::{Ctx, cond, follow, look, markdown};
 use crate::api;
 use crate::i18n::{f, t};
@@ -312,7 +313,7 @@ pub fn view(ctx: &Rc<Ctx>, v: &Value) -> gtk::Widget {
                 col.append(&b);
             }
             for c in v["cards"].as_array().into_iter().flatten() {
-                col.append(&visible_wrap(ctx, c, card(ctx, c)));
+                col.append(&fit(&visible_wrap(ctx, c, card(ctx, c))));
             }
             root.append(&col);
         }
@@ -498,29 +499,24 @@ fn section(ctx: &Rc<Ctx>, s: &Value) -> gtk::Widget {
         }
         shown.replace(Some(vis.clone()));
         widgets::clear(&h2);
-        let grid = gtk::Grid::builder().column_homogeneous(true).column_spacing(GAP).row_spacing(GAP).build();
+        let grid = SectionGrid::new(GAP, GAP);
         let list: Vec<&Value> = cards.iter().zip(vis.iter()).filter(|(_, ok)| **ok).map(|(c, _)| c).collect();
         let sizes: Vec<(i32, Option<i32>)> = list.iter().map(|c| grid_size(c)).collect();
         let at = place(&sizes.iter().map(|(w, h)| (*w, h.unwrap_or(1))).collect::<Vec<_>>());
-        let mut last_row = 0;
         for ((cfg, (w, h)), (col, row)) in list.iter().zip(sizes.iter()).zip(at.iter()) {
             let mut cfg = (*cfg).clone();
             if let Some(r) = h {
                 cfg["homectrl_rows"] = json!(r);
             }
-            let child = card(&ctx, &cfg);
-            if let Some(rows) = h {
-                child.set_size_request(-1, rows * ROW + (rows - 1) * GAP);
-                child.add_css_class("fit-rows");
+            let inner = card(&ctx, &cfg);
+            if h.is_some() {
+                inner.add_css_class("fit-rows");
             }
-            child.set_valign(if h.is_some() { gtk::Align::Fill } else { gtk::Align::Start });
-            grid.attach(&child, *col, *row, *w, h.unwrap_or(1));
-            last_row = last_row.max(row + h.unwrap_or(1));
-        }
-        // Keeps 12 columns even with one card (half-width tiles stay half).
-        for i in 0..12 {
-            let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-            grid.attach(&spacer, i, last_row, 1, 1);
+            inner.set_valign(gtk::Align::Fill);
+            // Exactly its rows tall (Home Assistant's fit-rows), and never wider than its columns.
+            let px = h.map(|rows| rows * ROW + (rows - 1) * GAP);
+            let child = Fit::new(&inner, px.unwrap_or(0), false);
+            grid.attach(&child, *col, *row, *w, h.unwrap_or(1), px);
         }
         h2.append(&grid);
     });
@@ -574,8 +570,8 @@ fn badge(ctx: &Rc<Ctx>, cfg: &Value, small: bool) -> Option<gtk::Widget> {
     let icon = gtk::Image::builder().pixel_size(18).valign(gtk::Align::Center).build();
     let texts = gtk::Box::new(gtk::Orientation::Vertical, 0);
     texts.set_valign(gtk::Align::Center);
-    let name_l = gtk::Label::builder().ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(22).css_classes(["ha-badge-name"]).build();
-    let text = gtk::Label::builder().ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(22).css_classes(["ha-badge-state"]).build();
+    let name_l = gtk::Label::builder().ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(48).css_classes(["ha-badge-name"]).build();
+    let text = gtk::Label::builder().ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(48).css_classes(["ha-badge-state"]).build();
     texts.append(&name_l);
     texts.append(&text);
     let show_icon = cfg["show_icon"].as_bool().unwrap_or(true);
@@ -709,6 +705,11 @@ fn tile(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
     text.append(&state);
     top.append(&icon);
     top.append(&text);
+    // Taller than its content (more rows, a square grid cell): the content in the middle.
+    if cfg["features"].as_array().is_none_or(|f| f.is_empty()) {
+        top.set_vexpand(true);
+        top.set_valign(gtk::Align::Center);
+    }
     root.append(&top);
     let inline = cfg["features_position"] == "inline";
     for feat in cfg["features"].as_array().into_iter().flatten() {
@@ -1328,13 +1329,13 @@ fn button(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
     let b = frame();
     b.add_css_class("ha-button-card");
     let id = ent(cfg);
-    let rows = cfg["homectrl_rows"].as_i64().map(|r| r as i32);
-    let auto = match rows {
-        Some(r) => ((r * ROW + (r - 1) * GAP) as f64 * 0.42) as i32,
-        None => 128,
-    };
-    let icon = gtk::Image::builder().pixel_size(cfg["icon_height"].as_str().and_then(|h| h.trim_end_matches("px").parse::<i32>().ok()).unwrap_or(auto).clamp(16, 160)).halign(gtk::Align::Center).vexpand(true).valign(gtk::Align::Center).build();
-    let name = gtk::Label::builder().ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["tile-name"]).build();
+    // Home Assistant's button icon: 40 % of the card's width (or its icon_height), never taller
+    // than the card's room.
+    let fixed = cfg["icon_height"].as_str().and_then(|h| h.trim_end_matches("px").parse::<i32>().ok()).unwrap_or(0).clamp(0, 400);
+    let icon = ScaledIcon::new(0.4, fixed, cfg["homectrl_rows"].is_number());
+    icon.set_vexpand(true);
+    // The name wraps like Home Assistant's (centred, at most three lines).
+    let name = gtk::Label::builder().wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).justify(gtk::Justification::Center).css_classes(["tile-name"]).build();
     let state = gtk::Label::builder().ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["tile-state"]).build();
     icon.set_visible(cfg["show_icon"].as_bool() != Some(false));
     name.set_visible(cfg["show_name"].as_bool() != Some(false));
@@ -2534,7 +2535,9 @@ fn area_compact(ctx: &Rc<Ctx>, cfg: &Value, area_id: &str) -> gtk::Widget {
     let img = gtk::Image::builder().icon_name(a.icon.as_deref().and_then(look::mdi).unwrap_or("mdi-texture-box-symbolic")).pixel_size(24).css_classes(["ha-tile-icon", "plain", "hc-blue-grey"]).build();
     let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
     let xalign = if vertical { 0.5 } else { 0.0 };
-    text.append(&gtk::Label::builder().label(cfg["name"].as_str().unwrap_or(&a.name)).xalign(xalign).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["tile-name"]).build());
+    // Vertical (the Overview's area cards): the name on up to two lines, as Home Assistant wraps it.
+    let wrap = vertical;
+    text.append(&gtk::Label::builder().label(cfg["name"].as_str().unwrap_or(&a.name)).xalign(xalign).wrap(wrap).wrap_mode(gtk::pango::WrapMode::WordChar).lines(if wrap { 2 } else { -1 }).justify(if wrap { gtk::Justification::Center } else { gtk::Justification::Left }).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["tile-name"]).build());
     let sensors = gtk::Label::builder().xalign(xalign).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["tile-state"]).visible(false).build();
     text.append(&sensors);
     if vertical {
@@ -2872,9 +2875,16 @@ fn grid(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
     if let Some(t) = cfg["title"].as_str() {
         root.append(&label(t, &["card-title", "ha-stack-title"]));
     }
-    let g = gtk::Grid::builder().column_homogeneous(true).row_homogeneous(cfg["square"].as_bool() != Some(false)).column_spacing(8).row_spacing(8).build();
+    // Home Assistant's grid card: equal columns; with `square` (its default) every cell is as tall
+    // as it's wide, cards that have their own height (tiles) keeping it at the top of the cell.
+    let square = cfg["square"].as_bool() != Some(false);
+    let g = gtk::Grid::builder().column_homogeneous(true).column_spacing(8).row_spacing(8).build();
     for (i, c) in cards.iter().enumerate() {
-        g.attach(&card(ctx, c), i as i32 % cols, i as i32 / cols, 1, 1);
+        let w = card(ctx, c);
+        // Cards that are a list keep their own height; the others (tiles, buttons) fill the cell.
+        let own_height = matches!(c["type"].as_str(), Some("heading" | "entities" | "glance" | "markdown"));
+        w.set_valign(if square && own_height { gtk::Align::Start } else { gtk::Align::Fill });
+        g.attach(&Fit::new(&w, 0, square), i as i32 % cols, i as i32 / cols, 1, 1);
     }
     root.append(&g);
     root.upcast()
@@ -2888,7 +2898,7 @@ fn stack(ctx: &Rc<Ctx>, cfg: &Value, horizontal: bool) -> gtk::Widget {
     let inner = gtk::Box::new(if horizontal { gtk::Orientation::Horizontal } else { gtk::Orientation::Vertical }, 8);
     inner.set_homogeneous(horizontal);
     for c in cfg["cards"].as_array().into_iter().flatten() {
-        let w = card(ctx, c);
+        let w = fit(&card(ctx, c));
         w.set_hexpand(true);
         inner.append(&w);
     }

@@ -448,6 +448,7 @@ pub fn page(win: &Window) -> adw::NavigationPage {
         let s = split.clone();
         gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(2500), move || s.set_show_sidebar(true));
     }
+    crate::ui::shot::start(win);
     if let Ok(p) = std::env::var("HOMECTRL_PAGE") {
         let w = win.clone();
         gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(1500), move || {

@@ -174,7 +174,7 @@ fn sort_sidebar(panels: Vec<Panel>, order: &[String], hidden: &[String], default
         .filter(|p| !matches!(p.url_path.as_str(), "profile" | "config" | "notfound"))
         .filter(|p| {
             p.url_path == default_path
-                || !((p.title.is_empty() && p.url_path != "lovelace") || (p.url_path == "lovelace" && p.mode.is_empty()) || !p.show_in_sidebar || hidden.contains(&p.url_path) || (!p.default_visible && !order.contains(&p.url_path)))
+                || !((p.title.is_empty() && p.url_path != "lovelace" && p.url_path != "home") || (p.url_path == "lovelace" && p.mode.is_empty()) || !p.show_in_sidebar || hidden.contains(&p.url_path) || (!p.default_visible && !order.contains(&p.url_path)))
         })
         .collect();
     let builtin = |u: &str| match u {
@@ -256,7 +256,9 @@ pub async fn refresh_list(c: &Conn) -> Result<Vec<Dash>, ApiError> {
     let hidden = strs(&side["value"]["hiddenPanels"]);
     // The dashboards, in the sidebar's order (hidden ones last: they can still be opened).
     let shown = sort_sidebar(panels.clone(), &order, &hidden, &default_panel);
-    let all = sort_sidebar(panels.clone(), &[], &[], &default_panel);
+    // Every dashboard can be opened (a link, a navigation), also those the sidebar leaves out
+    // (Home Assistant's Overview while another dashboard is the default).
+    let all = panels.clone();
     let mut dashes: Vec<Dash> = vec![];
     let mut seen = std::collections::HashSet::new();
     for (p, visible) in shown.iter().map(|p| (p, true)).chain(all.iter().map(|p| (p, false))) {

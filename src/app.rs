@@ -76,7 +76,9 @@ fn seed_for_testing(app: &adw::Application) {
     let (Some(addr), Some(token)) = (f.next(), f.next()) else { return };
     let s = servers::Server { id: uuid::Uuid::new_v4().to_string(), internal_url: addr.to_string(), auth: "token".into(), sensor_interval_min: 15, ..Default::default() };
     servers::save(&s);
-    let _ = servers::set_tokens(&s.id, &servers::Tokens { access_token: token.to_string(), refresh_token: String::new(), expires_at: 0 });
+    if let Err(e) = servers::set_tokens(&s.id, &servers::Tokens { access_token: token.to_string(), refresh_token: String::new(), expires_at: 0 }) {
+        crate::debug(&format!("seed: tokens not kept: {e}"));
+    }
     servers::reload();
 }
 

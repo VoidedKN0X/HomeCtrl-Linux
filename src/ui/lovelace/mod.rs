@@ -9,6 +9,7 @@
 pub mod action;
 pub mod cards;
 pub mod cond;
+pub mod fit;
 pub mod look;
 pub mod markdown;
 
@@ -490,7 +491,7 @@ impl Home {
             _ if views.is_empty() => self.body.append(&widgets::status_page("view-conceal-symbolic", t("Nothing to show"), Some(t("None of this dashboard's views are visible to you.")))),
             _ => {
                 let v = all.get(sel).cloned().unwrap_or(Value::Null);
-                self.body.append(&cards::view(&self.ctx(), &v));
+                self.body.append(&fit::fit(&cards::view(&self.ctx(), &v)));
             }
         }
         // A rebuild of the same view (a change) keeps its place.
@@ -503,7 +504,7 @@ impl Home {
     }
 
     fn push_subview(self: &Rc<Self>, v: &Value) {
-        let body = cards::view(&self.ctx(), v);
+        let body = fit::fit(&cards::view(&self.ctx(), v));
         let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(&body).build();
         let actions = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         actions.append(&overflow(&self.win, &self.refresh_action));
@@ -546,6 +547,7 @@ impl Home {
             None => (p, None),
         };
         let list = lovelace::dashboards(&server_id());
+        crate::debug(&format!("lovelace: navigate {path}: dashboards {:?}", list.iter().map(|d| d.key.as_str()).collect::<Vec<_>>()));
         let key = if dash == "lovelace" && list.iter().any(|d| d.key.is_empty()) {
             Some(String::new())
         } else if dash == "lovelace" {

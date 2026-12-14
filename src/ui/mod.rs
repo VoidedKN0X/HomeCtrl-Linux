@@ -15,6 +15,7 @@ pub mod notifications;
 pub mod panels;
 pub mod server;
 pub mod settings;
+pub mod shot;
 pub mod signin;
 pub mod tile;
 pub mod util;
@@ -87,7 +88,19 @@ pub fn open_target(win: &Window, target: &str) {
             win.select_tab("home");
             let p = path.to_string();
             // "dashboard/#entities": HomeCtrl's own layout.
-            when_loaded(move || if p.starts_with('#') { lovelace::show(&p) } else { lovelace::navigate(&format!("/{p}")) });
+            // Once the dashboards are known too (a path names one of them).
+            when_loaded(move || {
+                let tries = std::cell::Cell::new(0);
+                gtk::glib::timeout_add_local(std::time::Duration::from_millis(200), move || {
+                    tries.set(tries.get() + 1);
+                    let sid = crate::data::servers::active().map(|s| s.id).unwrap_or_default();
+                    if crate::lovelace::dashboards(&sid).len() > 1 || tries.get() > 50 {
+                        if p.starts_with('#') { lovelace::show(&p) } else { lovelace::navigate(&format!("/{p}")) }
+                        return gtk::glib::ControlFlow::Break;
+                    }
+                    gtk::glib::ControlFlow::Continue
+                });
+            });
         }
         ("app-lock", _) => lock::pin_request(win, lock::Request::Enable, || {}),
         _ => {}
