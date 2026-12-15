@@ -39,7 +39,7 @@ Integration tests run against a local Home Assistant Core (`src/it.rs`); `it_das
 test dashboards `test-sections`, `test-masonry` and `admin-only` (made with `lovelace/config/save`),
 a YAML dashboard `yaml-test`, a sidebar order in the user's frontend data, and runs with
 `XDG_CONFIG_HOME` in /tmp. `scripts/mdi.py` builds `data/mdi.tsv`, the Material Design Icons
-bundled (Pictogrammers, Apache-2.0) from `@mdi/js`.
+bundled (Pictogrammers, Apache-2.0) from `@mdi/js` 7.4.47; a test checks that every icon name the code and data use is bundled.
 
 ### Long runs and large text (test builds)
 

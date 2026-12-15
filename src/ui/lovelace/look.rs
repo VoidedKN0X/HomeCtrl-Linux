@@ -410,4 +410,63 @@ mod tests {
         assert_eq!(mdi("mdi:zzzz"), None);
         assert_eq!(mdi("sofa"), None);
     }
+
+    /// Every icon the code, the custom cards and the bundled data name (mdi:name or
+    /// mdi-name-symbolic) is in the bundled set, so none falls back to a generic icon.
+    #[test]
+    fn referenced_icons_are_bundled() {
+        fn files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for e in std::fs::read_dir(dir).expect("dir").flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    files(&p, out);
+                } else if p.extension().is_some_and(|x| x == "rs" || x == "json") {
+                    out.push(p);
+                }
+            }
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut list = vec![];
+        files(&root.join("src"), &mut list);
+        list.push(root.join("data/vacuum-platforms.json"));
+        // Names the tests use on purpose for icons that don't exist.
+        let fake = |n: &str| n == "x" || n == "zzzz" || n.ends_with("-zz");
+        let word = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
+        let mut missing = std::collections::BTreeSet::new();
+        let mut seen = 0;
+        for f in &list {
+            let txt = std::fs::read_to_string(f).expect("read");
+            for (i, _) in txt.match_indices("mdi:") {
+                let rest = &txt[i + 4..];
+                let end = rest.find(|c: char| !word(c)).unwrap_or(rest.len());
+                // Only whole quoted names ("mdi:home-floor-{l}" is built at run time).
+                if end == 0 || !rest[end..].starts_with(['"', '\\']) || fake(&rest[..end]) {
+                    continue;
+                }
+                seen += 1;
+                if bundled(&format!("mdi:{}", &rest[..end])).is_none() {
+                    missing.insert(format!("{}: {}", f.display(), &rest[..end]));
+                }
+            }
+            for (i, _) in txt.match_indices("\"mdi-") {
+                let rest = &txt[i + 1..];
+                let Some(end) = rest.find('"') else { continue };
+                let name = &rest[..end];
+                if name.ends_with("-symbolic") && name.chars().all(word) {
+                    seen += 1;
+                    if MDI.binary_search(&name).is_err() {
+                        missing.insert(format!("{}: {name}", f.display()));
+                    }
+                }
+            }
+        }
+        for l in [0, 1, 2, 3] {
+            assert!(bundled(&format!("mdi:home-floor-{l}")).is_some());
+        }
+        for n in include_str!("../../../data/mdi-extra.txt").lines().filter(|l| !l.is_empty() && l.chars().all(word)) {
+            assert!(bundled(&format!("mdi:{n}")).is_some(), "data/mdi-extra.txt: {n}");
+        }
+        assert!(seen > 100, "only {seen} icon names found");
+        assert!(missing.is_empty(), "not bundled: {missing:?}");
+    }
 }
