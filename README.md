@@ -6,6 +6,14 @@ A native [Home Assistant](https://www.home-assistant.io) app for Linux phones (p
 Phosh), in Rust with GTK4 and libadwaita. Part of the Ctrl series by VKNXWorks, with the series'
 "Ctrl Tonal" look in HomeCtrl's own cyan. No web view: every screen is native.
 
+## Screenshots
+
+<p>
+  <img src="data/screenshots/1-overview.png" width="200" alt="Overview: summaries and areas">
+  <img src="data/screenshots/2-light.png" width="200" alt="Controlling a light">
+  <img src="data/screenshots/3-menu.png" width="200" alt="Dashboards, map, energy, history and more">
+</p>
+
 ## Features
 
 - **Sign in** to one or several Home Assistant servers:
