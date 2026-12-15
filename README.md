@@ -1,5 +1,7 @@
 # HomeCtrl for Linux phones
 
+[![Tests](https://github.com/VoidedKN0X/HomeCtrl-Linux/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/VoidedKN0X/HomeCtrl-Linux/actions/workflows/ci.yml)
+
 A native [Home Assistant](https://www.home-assistant.io) app for Linux phones (postmarketOS, Alpine,
 Phosh), in Rust with GTK4 and libadwaita. Part of the Ctrl series by VKNXWorks, with the series'
 "Ctrl Tonal" look in HomeCtrl's own cyan. No web view: every screen is native.
@@ -183,6 +185,17 @@ UPower (battery sensors) and fprintd (fingerprint unlock) are used when they're 
 ## Development
 
 Building from source and testing: [DEVELOPMENT.md](DEVELOPMENT.md).
+
+## Built by GitHub
+
+**Built by GitHub, not on a personal computer.** Releases are built by [GitHub Actions](.github/workflows/ci.yml)
+from the code in this repository, natively on aarch64 in Alpine edge, after the tests pass; the job that
+builds has no secrets and the job that publishes runs none of the app's code.
+
+**Check a download.** Compare `sha256sum HomeCtrl-Linux-<version>-aarch64-alpine.tar.gz` with the SHA-256 in
+the release notes, and check where it was built with the [GitHub CLI](https://cli.github.com/):
+`gh attestation verify HomeCtrl-Linux-<version>-aarch64-alpine.tar.gz -R VoidedKN0X/HomeCtrl-Linux --signer-workflow VoidedKN0X/ctrl-apk/.github/workflows/app-release.yml`
+(the release workflow is shared by all Ctrl apps and lives in the Ctrl apk repository).
 
 ## Licence
 
