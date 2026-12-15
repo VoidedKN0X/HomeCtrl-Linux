@@ -100,9 +100,10 @@ pub fn tab(win: &Window) -> gtk::Widget {
     col.append(&content);
     let domain = Rc::new(RefCell::new(String::new()));
     let shown_key = Rc::new(RefCell::new(String::new()));
+    let me_cell: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>> = Rc::new(RefCell::new(None));
     let render: Rc<dyn Fn(bool)> = {
         let (win, content, chips, search, domain, shown_key) = (win.clone(), content.clone(), chips.clone(), search.clone(), domain.clone(), shown_key.clone());
-        let me: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>> = Rc::new(RefCell::new(None));
+        let me: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>> = me_cell.clone();
         let me2 = me.clone();
         let f: Rc<dyn Fn(bool)> = Rc::new(move |force: bool| {
             let Some(c) = live::active() else { return };
@@ -135,7 +136,7 @@ pub fn tab(win: &Window) -> gtk::Widget {
                 let (domain, d2, me) = (domain.clone(), d.to_string(), me2.clone());
                 b.connect_clicked(move |_| {
                     domain.replace(d2.clone());
-                    if let Some(r) = me.borrow().clone() {
+                    if let Some(r) = { let v = me.borrow().clone(); v } {
                         glib::idle_add_local_once(move || r(true));
                     }
                 });
@@ -175,6 +176,10 @@ pub fn tab(win: &Window) -> gtk::Widget {
         me.replace(Some(f.clone()));
         f
     };
+    // It holds itself: let go once the page is closed (release.rs).
+    crate::ui::release::on_close(&content, move || {
+        me_cell.take();
+    });
     render(true);
     {
         let r = render.clone();
@@ -189,18 +194,18 @@ pub fn tab(win: &Window) -> gtk::Widget {
             _ => {}
         });
     }
-    SEARCH.with(|s| s.replace(Some(search.clone())));
+    SEARCH.with(|s| s.set(Some(&search)));
     widgets::scroll(&col).upcast()
 }
 
 thread_local! {
-    static SEARCH: RefCell<Option<gtk::SearchEntry>> = const { RefCell::new(None) };
+    static SEARCH: gtk::glib::WeakRef<gtk::SearchEntry> = gtk::glib::WeakRef::new();
 }
 
 /// Opens Entities with the search field focused ("search" target, desktop action).
 pub fn focus_search(win: &Window) {
     crate::ui::home::open_search(win);
-    if let Some(s) = SEARCH.with(|s| s.borrow().clone()) {
+    if let Some(s) = SEARCH.with(|s| s.upgrade()) {
         s.grab_focus();
     }
 }

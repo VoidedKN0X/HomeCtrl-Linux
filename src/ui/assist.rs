@@ -172,17 +172,18 @@ pub fn tab(win: &Window, header: &gtk::Box) -> gtk::Widget {
     }
     header.append(&new_b);
     header.append(&agent_b);
-    ASK.with(|a| a.replace(Some(ask)));
+    // The page keeps `ask`; the static only a weak reference (a closed page goes with everything on it).
+    ASK.with(|a| a.replace(Some(crate::ui::release::tie(&root, ask))));
     root.upcast()
 }
 
 thread_local! {
-    static ASK: RefCell<Option<Rc<dyn Fn(String)>>> = const { RefCell::new(None) };
+    static ASK: RefCell<Option<std::rc::Weak<dyn Fn(String)>>> = const { RefCell::new(None) };
 }
 
 /// Asks `text` straight away (testing hook "assist/<text>").
 pub fn ask(text: &str) {
-    if let Some(a) = ASK.with(|a| a.borrow().clone()) {
+    if let Some(a) = ASK.with(|a| a.borrow().as_ref().and_then(|w| w.upgrade())) {
         a(text.to_string());
     }
 }

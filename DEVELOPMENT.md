@@ -40,3 +40,14 @@ test dashboards `test-sections`, `test-masonry` and `admin-only` (made with `lov
 a YAML dashboard `yaml-test`, a sidebar order in the user's frontend data, and runs with
 `XDG_CONFIG_HOME` in /tmp. `scripts/mdi.py` builds `data/mdi.tsv`, the Material Design Icons
 bundled (Pictogrammers, Apache-2.0) from `@mdi/js`.
+
+### Long runs and large text (test builds)
+
+`HOMECTRL_TEST_SOAK=5` goes back to the first screen and opens the next screen every 5 s, round and round
+(`HOMECTRL_TEST_SOAK_ONLY=a,b` only those steps; `blank` is a plain page to compare with), to watch memory,
+threads and file descriptors over 10 minutes. `HOMECTRL_TEST_FONT=1.25` or `CTRL_FONT_SCALE=1.25` scales text
+like the system's text size and prints `TEST overflow` lines for anything wider than the window.
+`CTRL_TEST_RELEASE=1` reports whether closed screens are freed (release.rs; `=0` keeps their handlers).
+`HOMECTRL_TEST_CLOSE=<secs>` closes the window after that long (to measure the app hidden or quitting).
+`HOMECTRL_TEST_FRAMES=12` scrolls the longest visible list for 4 s after 12 s and prints the frame times.
+Run these in a private headless phoc (WLR_BACKENDS=headless, temp HOME/XDG, private D-Bus, throwaway keyring).

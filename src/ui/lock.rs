@@ -245,25 +245,47 @@ fn lockout_text(ms: i64) -> String {
 
 /// Keeps the message up to date while a wrong-PIN wait runs.
 fn watch_lockout(p: &Rc<Pad>, normal: Rc<dyn Fn() -> String>) {
-    let p = p.clone();
-    let was = Cell::new(false);
-    glib::timeout_add_local(std::time::Duration::from_millis(500), move || {
-        if p.root.root().is_none() && was.get() {
-            return glib::ControlFlow::Break;
+    // A timer only while a wait runs and the pad is on screen (no wake-ups behind a locked, hidden
+    // window); it starts when the pad is shown and when the message changes (a wrong PIN).
+    let running = Rc::new(Cell::new(false));
+    let w = Rc::downgrade(p);
+    let start: Rc<dyn Fn()> = Rc::new(move || {
+        let Some(p) = w.upgrade() else { return };
+        if running.get() || !lockout_tick(&p, &normal) || running.replace(true) {
+            return;
         }
-        if p.root.root().is_some() {
-            was.set(true);
-        }
-        let left = lock::lockout_remaining();
-        if left > 0 {
-            p.set_message(&lockout_text(left), true);
-            p.keys.set_sensitive(false);
-        } else if !p.keys.is_sensitive() {
+        let (w, running, normal) = (w.clone(), running.clone(), normal.clone());
+        glib::timeout_add_local(std::time::Duration::from_millis(500), move || {
+            let go = w.upgrade().is_some_and(|p| p.root.is_mapped() && lockout_tick(&p, &normal));
+            if go {
+                glib::ControlFlow::Continue
+            } else {
+                running.set(false);
+                glib::ControlFlow::Break
+            }
+        });
+    });
+    let s = start.clone();
+    p.root.connect_map(move |_| s());
+    let s = start.clone();
+    p.message.connect_label_notify(move |_| s());
+    start();
+}
+
+/// Shows the wait (true while one runs) or the normal message again.
+fn lockout_tick(p: &Pad, normal: &Rc<dyn Fn() -> String>) -> bool {
+    let left = lock::lockout_remaining();
+    if left > 0 {
+        p.set_message(&lockout_text(left), true);
+        p.keys.set_sensitive(false);
+        true
+    } else {
+        if !p.keys.is_sensitive() {
             p.keys.set_sensitive(true);
             p.set_message(&normal(), false);
         }
-        glib::ControlFlow::Continue
-    });
+        false
+    }
 }
 
 /// Puts the lock screen back after the screens under it were rebuilt.

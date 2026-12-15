@@ -1283,9 +1283,12 @@ fn header(ctx: &Rc<Ctx>, d: &adw::Dialog, nav: &adw::NavigationView, id: &str) -
     group.add_action(&fav);
     let logbook = gtk::gio::SimpleAction::new("logbook", None);
     {
-        let (w, id, d) = (ctx.win.clone(), id.to_string(), d.clone());
+        // Weak: the sheet keeps this action (through its menu button).
+        let (w, id, d) = (ctx.win.clone(), id.to_string(), d.downgrade());
         logbook.connect_activate(move |_, _| {
-            d.close();
+            if let Some(d) = d.upgrade() {
+                d.close();
+            }
             crate::ui::logbook::open_for(&w, &id);
         });
     }
@@ -1361,7 +1364,7 @@ pub fn open(win: &Window, id: &str) {
         let head = gtk::Box::new(gtk::Orientation::Vertical, 4);
         head.add_css_class("ha-state-info");
         let climate = matches!(e.domain(), "climate" | "water_heater" | "humidifier");
-        let state = gtk::Label::builder().css_classes([if climate { "ha-climate-current" } else { "ha-big-state" }]).wrap(true).justify(gtk::Justification::Center).build();
+        let state = gtk::Label::builder().css_classes([if climate { "ha-climate-current" } else { "ha-big-state" }]).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).justify(gtk::Justification::Center).build();
         let when = gtk::Label::builder().css_classes([if climate { "ha-climate-caption" } else { "ha-state-when" }]).build();
         if climate {
             head.append(&when);
@@ -1457,6 +1460,16 @@ pub fn open(win: &Window, id: &str) {
     let bar = header(&ctx, &d, &nav, id);
     run();
     live::watch_entity(&body, id, run);
+    // The updaters hold the sheet's widgets (and some the context): let go once it's closed.
+    {
+        let c = Rc::downgrade(&ctx);
+        crate::ui::release::on_close(&body, move || {
+            if let Some(c) = c.upgrade() {
+                c.updaters.borrow_mut().clear();
+                c.modes.replace(None);
+            }
+        });
+    }
     let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(&body).build();
     let tv = adw::ToolbarView::new();
     tv.add_top_bar(&bar);

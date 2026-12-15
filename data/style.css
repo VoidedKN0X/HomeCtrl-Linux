@@ -13,23 +13,23 @@ headerbar { min-height: 56px; box-shadow: none; }
 .warning-text { color: var(--ctrl-warning); }
 
 /* Type (CtrlType) */
-.ctrl-wordmark { font-weight: 600; font-size: 14px; color: var(--ctrl-muted); margin-left: 8px; }
-.page-title { font-size: 30px; font-weight: 700; letter-spacing: -0.03em; margin: 4px 20px 8px 20px; }
-.page-subtitle { margin: 0 20px 6px 20px; font-family: monospace; font-size: 12px; color: var(--ctrl-muted); }
-.ctrl-label { font-family: monospace; font-size: 11px; letter-spacing: 0.06em; color: var(--ctrl-muted); }
+.ctrl-wordmark { font-weight: 600; font-size: 10.5pt; color: var(--ctrl-muted); margin-left: 8px; }
+.page-title { font-size: 22.5pt; font-weight: 700; letter-spacing: -0.03em; margin: 4px 20px 8px 20px; }
+.page-subtitle { margin: 0 20px 6px 20px; font-family: monospace; font-size: 9pt; color: var(--ctrl-muted); }
+.ctrl-label { font-family: monospace; font-size: 8.25pt; letter-spacing: 0.06em; color: var(--ctrl-muted); }
 .ctrl-label.strong { font-weight: 600; color: var(--window-fg-color); }
-.meta { font-family: monospace; font-size: 12px; color: var(--ctrl-muted); }
-.title-row { font-weight: 600; font-size: 18px; }
-.big-number { font-size: 56px; font-weight: 700; letter-spacing: -0.04em; }
-.big-unit { font-size: 22px; font-weight: 600; color: var(--ctrl-muted); }
-.headline { font-size: 40px; font-weight: 700; letter-spacing: -0.035em; }
-.back-title { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+.meta { font-family: monospace; font-size: 9pt; color: var(--ctrl-muted); }
+.title-row { font-weight: 600; font-size: 13.5pt; }
+.big-number { font-size: 42pt; font-weight: 700; letter-spacing: -0.04em; }
+.big-unit { font-size: 16.5pt; font-weight: 600; color: var(--ctrl-muted); }
+.headline { font-size: 30pt; font-weight: 700; letter-spacing: -0.035em; }
+.back-title { font-size: 15pt; font-weight: 700; letter-spacing: -0.01em; }
 
 /* Square bar buttons (CtrlSquareButton, CtrlAvatarButton) */
 .square-button { min-width: 44px; min-height: 44px; padding: 0; border-radius: 14px; background: var(--ctrl-surface); border: 1px solid var(--ctrl-border); box-shadow: none; }
 .square-button:hover { background: color-mix(in srgb, var(--ctrl-surface) 88%, var(--window-fg-color)); }
 .avatar-badge { min-width: 6px; min-height: 6px; border-radius: 3px; background: var(--accent-bg-color); border: 2px solid var(--window-bg-color); }
-.count-badge { min-width: 16px; min-height: 16px; padding: 0 4px; border-radius: 8px; background: var(--error-color); color: var(--error-fg-color); font-size: 10px; font-weight: 700; }
+.count-badge { min-width: 16px; min-height: 16px; padding: 0 4px; border-radius: 8px; background: var(--error-color); color: var(--error-fg-color); font-size: 7.5pt; font-weight: 700; }
 
 /* Cards (Island: 28dp groups, 22dp cards) */
 .ctrl-card { padding: 16px; border-radius: 28px; background: var(--ctrl-surface); }
@@ -40,7 +40,7 @@ list.boxed-list > row { min-height: 62px; background: transparent; border-color:
 list.boxed-list > row:first-child { border-top-left-radius: 28px; border-top-right-radius: 28px; }
 list.boxed-list > row:last-child { border-bottom-left-radius: 28px; border-bottom-right-radius: 28px; }
 .group-title { margin: 18px 32px 8px 32px; }
-.group-footer { margin: 8px 32px 0 32px; font-size: 12px; color: var(--ctrl-muted); }
+.group-footer { margin: 8px 32px 0 32px; font-size: 9pt; color: var(--ctrl-muted); }
 .group-body { margin: 0 16px; }
 .row-icon { min-width: 36px; min-height: 36px; border-radius: 12px; background: var(--ctrl-raised); color: color-mix(in srgb, var(--window-fg-color) 85%, transparent); }
 .row-icon.accent { color: var(--ctrl-accent-text); }
@@ -92,7 +92,7 @@ scale.hue highlight { background: transparent; }
 .chips { margin: 2px 16px 6px 16px; }
 .chips button, button.chip { min-height: 34px; padding: 0 14px; border-radius: 999px; background: transparent; border: 1px solid var(--ctrl-highest); color: var(--window-fg-color); font-weight: 500; }
 .chips button:checked, button.chip:checked { background: var(--ctrl-strong); color: var(--ctrl-on-strong); border-color: transparent; }
-.tag { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--ctrl-highest); font-family: monospace; font-size: 11px; font-weight: 600; }
+.tag { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--ctrl-highest); font-family: monospace; font-size: 8.25pt; font-weight: 600; }
 .tag.on { background: var(--ctrl-strong); color: var(--ctrl-on-strong); border-color: transparent; }
 
 /* Status (CtrlStatus, CtrlDot) */
@@ -100,14 +100,14 @@ scale.hue highlight { background: transparent; }
 .status-dot.on { background: var(--ctrl-accent-text); }
 .status-dot.error { background: var(--error-color); }
 .status-dot.warning { background: var(--ctrl-warning); }
-.status-text { font-family: monospace; font-size: 11px; letter-spacing: 0.1em; color: var(--ctrl-inactive); }
+.status-text { font-family: monospace; font-size: 8.25pt; letter-spacing: 0.1em; color: var(--ctrl-inactive); }
 .status-text.on { color: var(--ctrl-accent-text); }
 .status-text.error { color: var(--error-color); }
 .status-text.warning { color: var(--ctrl-warning); }
 
 /* Hero (CtrlHeroCard) */
 .hero { padding: 20px; border-radius: 30px; background: var(--ctrl-surface); }
-.hero-label { font-family: monospace; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; }
+.hero-label { font-family: monospace; font-size: 8.25pt; font-weight: 600; letter-spacing: 0.06em; }
 
 /* Entity tiles */
 .tile { padding: 12px; border-radius: 22px; background: var(--ctrl-surface); min-height: 64px; }
@@ -118,8 +118,8 @@ scale.hue highlight { background: transparent; }
 .tile-icon.warm { background: #FBBF24; color: #000000; }
 .tile-icon.cold { background: #7DD3FC; color: #000000; }
 .tile-icon.alert { background: var(--error-color); color: var(--error-fg-color); }
-.tile-name { font-weight: 600; font-size: 14px; }
-.tile-state { font-family: monospace; font-size: 12px; color: var(--ctrl-muted); }
+.tile-name { font-weight: 600; font-size: 10.5pt; }
+.tile-state { font-family: monospace; font-size: 9pt; color: var(--ctrl-muted); }
 .tile.unavailable { opacity: 0.55; }
 .tile.wide-tile { min-height: 120px; }
 .camera-thumb { border-radius: 16px; background: #000000; }
@@ -128,17 +128,17 @@ scale.hue highlight { background: transparent; }
 
 /* Entity detail sheet */
 .sheet-body { margin: 4px 18px 22px 18px; }
-.sheet-state { font-size: 40px; font-weight: 700; letter-spacing: -0.035em; }
-.sheet-sub { font-family: monospace; font-size: 12px; color: var(--ctrl-muted); }
+.sheet-state { font-size: 30pt; font-weight: 700; letter-spacing: -0.035em; }
+.sheet-sub { font-family: monospace; font-size: 9pt; color: var(--ctrl-muted); }
 .control-card { padding: 14px; border-radius: 22px; background: var(--ctrl-raised); }
 .segmented { border-radius: 999px; background: var(--ctrl-raised); padding: 4px; }
 .segmented button { min-height: 36px; border-radius: 999px; padding: 0 12px; background: transparent; box-shadow: none; }
 .segmented button:checked { background: var(--ctrl-strong); color: var(--ctrl-on-strong); }
-.attr-key { font-family: monospace; font-size: 12px; color: var(--ctrl-muted); }
-.attr-value { font-size: 14px; }
+.attr-key { font-family: monospace; font-size: 9pt; color: var(--ctrl-muted); }
+.attr-value { font-size: 10.5pt; }
 .chart { min-height: 160px; }
 .small-chart { min-height: 60px; }
-.target-temp { font-size: 48px; font-weight: 700; letter-spacing: -0.04em; font-feature-settings: "tnum"; }
+.target-temp { font-size: 36pt; font-weight: 700; letter-spacing: -0.04em; font-feature-settings: "tnum"; }
 .color-swatch { min-width: 30px; min-height: 30px; border-radius: 999px; padding: 0; border: 2px solid var(--ctrl-highest); }
 
 /* Banners */
@@ -162,15 +162,15 @@ scale.hue highlight { background: transparent; }
 /* App lock (LockKit.kt) */
 .pin-dot { min-width: 14px; min-height: 14px; border-radius: 7px; background: var(--ctrl-pin-empty); }
 .pin-dot.filled { background: var(--accent-bg-color); }
-.pin-key { min-width: 72px; min-height: 64px; border-radius: 999px; font-size: 26px; font-family: monospace; font-weight: 500; background: var(--ctrl-surface); }
+.pin-key { min-width: 72px; min-height: 64px; border-radius: 999px; font-size: 19.5pt; font-family: monospace; font-weight: 500; background: var(--ctrl-surface); }
 .pin-key.flat { background: transparent; }
-.lock-brand { font-family: monospace; font-size: 11px; letter-spacing: 0.15em; color: var(--ctrl-muted); }
+.lock-brand { font-family: monospace; font-size: 8.25pt; letter-spacing: 0.15em; color: var(--ctrl-muted); }
 .lock-badge { min-width: 72px; min-height: 72px; border-radius: 24px; background: var(--accent-bg-color); color: var(--accent-fg-color); }
 
 /* Sign-in */
-.welcome-title { font-size: 40px; font-weight: 700; letter-spacing: -0.035em; }
-.fingerprint { font-family: monospace; font-size: 12px; padding: 10px; border-radius: 12px; background: var(--ctrl-raised); }
-.code { font-family: monospace; font-size: 12px; }
+.welcome-title { font-size: 30pt; font-weight: 700; letter-spacing: -0.035em; }
+.fingerprint { font-family: monospace; font-size: 9pt; padding: 10px; border-radius: 12px; background: var(--ctrl-raised); }
+.code { font-family: monospace; font-size: 9pt; }
 
 /* Dialogs and sheets */
 dialog.alert .dialog-contents, dialog > .dialog-contents { border-radius: 30px; }
@@ -197,24 +197,24 @@ toast { border-radius: 999px; }
 .ha-picture-bar .on-dark, .ha-picture-bar label { color: #FFFFFF; }
 .ha-glance-icon { color: #FFFFFF; min-width: 36px; min-height: 36px; padding: 0; }
 .ha-glance-icon.lit { color: #FFC107; }
-.card-title { font-weight: 600; font-size: 16px; }
-.card-note { font-size: 13px; }
+.card-title { font-weight: 600; font-size: 12pt; }
+.card-note { font-size: 9.75pt; }
 .ha-row { min-height: 44px; }
-.ha-row-name { font-size: 14px; }
+.ha-row-name { font-size: 10.5pt; }
 .ha-row-button { min-height: 32px; padding: 0 12px; font-weight: 600; color: var(--ctrl-accent-text); }
-.ha-row-section { font-family: monospace; font-size: 11px; letter-spacing: 0.06em; color: var(--ctrl-muted); margin-top: 8px; }
+.ha-row-section { font-family: monospace; font-size: 8.25pt; letter-spacing: 0.06em; color: var(--ctrl-muted); margin-top: 8px; }
 .ha-heading { margin: 12px 4px 0 4px; }
-.ha-heading-text { font-weight: 700; font-size: 18px; letter-spacing: -0.01em; }
+.ha-heading-text { font-weight: 700; font-size: 13.5pt; letter-spacing: -0.01em; }
 .ha-heading-subtitle { margin: 4px 4px 0 4px; }
-.ha-heading-subtitle-text { font-family: monospace; font-size: 12px; color: var(--ctrl-muted); letter-spacing: 0.04em; }
+.ha-heading-subtitle-text { font-family: monospace; font-size: 9pt; color: var(--ctrl-muted); letter-spacing: 0.04em; }
 .ha-badges { margin: 0 0 2px 0; }
-.ha-badge { padding: 6px 12px; border-radius: 999px; background: var(--ctrl-surface); border: 1px solid var(--ctrl-border); font-size: 13px; font-weight: 500; }
-.ha-heading-badge { padding: 3px 9px; border-radius: 999px; background: var(--ctrl-raised); font-size: 12px; }
+.ha-badge { padding: 6px 12px; border-radius: 999px; background: var(--ctrl-surface); border: 1px solid var(--ctrl-border); font-size: 9.75pt; font-weight: 500; }
+.ha-heading-badge { padding: 3px 9px; border-radius: 999px; background: var(--ctrl-raised); font-size: 9pt; }
 .ha-badge.unavailable, .ha-heading-badge.unavailable, .ha-row.unavailable { opacity: 0.55; }
-.ha-entity-name { font-size: 14px; }
-.ha-entity-value { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; }
-.ha-big-value { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
-.ha-gauge-value { font-size: 22px; font-weight: 700; }
+.ha-entity-name { font-size: 10.5pt; }
+.ha-entity-value { font-size: 24pt; font-weight: 700; letter-spacing: -0.02em; }
+.ha-big-value { font-size: 21pt; font-weight: 700; letter-spacing: -0.02em; }
+.ha-gauge-value { font-size: 16.5pt; font-weight: 700; }
 .ha-feature { min-height: 36px; }
 .ha-feature-button { min-height: 36px; border-radius: 12px; background: var(--ctrl-raised); }
 .ha-feature-value { font-weight: 600; }
@@ -222,10 +222,10 @@ toast { border-radius: 999px; }
 .ha-text-only { padding: 0 4px; }
 .ha-todo-item { min-height: 36px; }
 .ha-stack-title { margin: 0 4px; }
-.ha-glance-name { font-size: 12px; color: var(--ctrl-muted); }
+.ha-glance-name { font-size: 9pt; color: var(--ctrl-muted); }
 .ha-placeholder { border: 1px dashed var(--ctrl-border); }
 .ha-mode-chips button { min-height: 32px; }
-.device-title { margin: 2px 32px 8px 32px; font-family: monospace; font-size: 12px; color: var(--ctrl-muted); }
+.device-title { margin: 2px 32px 8px 32px; font-family: monospace; font-size: 9pt; color: var(--ctrl-muted); }
 .tappable:active { opacity: 0.85; }
 .tile-icon.hc-accent, .ha-light-button.hc-accent { background: var(--accent-bg-color); color: var(--accent-fg-color); }
 image.hc-accent { color: var(--ctrl-accent-text); }
@@ -282,11 +282,11 @@ image.hc-white { color: #FFFFFF; }
 button.ha-bar-button, menubutton.ha-bar-button > button { min-width: 48px; min-height: 48px; padding: 0; margin: 0; border-radius: 999px; background: transparent; box-shadow: none; border: none; color: var(--window-fg-color); }
 button.ha-bar-button:hover, menubutton.ha-bar-button > button:hover { background: color-mix(in srgb, var(--window-fg-color) 8%, transparent); }
 button.ha-bar-button image, menubutton.ha-bar-button image { -gtk-icon-size: 24px; }
-.ha-main-title { font-size: 20px; font-weight: 400; margin-left: 8px; }
-.ha-breadcrumb { font-size: 12px; color: var(--ctrl-muted); margin-left: 8px; }
+.ha-main-title { font-size: 15pt; font-weight: 400; margin-left: 8px; }
+.ha-breadcrumb { font-size: 9pt; color: var(--ctrl-muted); margin-left: 8px; }
 .ha-menu-dot { min-width: 10px; min-height: 10px; border-radius: 999px; background: var(--ctrl-warning); margin: 9px 7px 0 0; }
 .ha-tabs { margin-left: 0; }
-button.ha-tab { min-height: 54px; min-width: 56px; padding: 0 16px; margin: 0; border-radius: 0; background: transparent; box-shadow: none; border: none; border-bottom: 2px solid transparent; color: var(--ctrl-muted); font-size: 14px; font-weight: 500; }
+button.ha-tab { min-height: 54px; min-width: 56px; padding: 0 16px; margin: 0; border-radius: 0; background: transparent; box-shadow: none; border: none; border-bottom: 2px solid transparent; color: var(--ctrl-muted); font-size: 10.5pt; font-weight: 500; }
 button.ha-tab.icon-only { padding: 0 16px; }
 button.ha-tab image { -gtk-icon-size: 24px; }
 button.ha-tab.selected { color: var(--window-fg-color); border-bottom-color: var(--ctrl-accent-text); }
@@ -298,7 +298,7 @@ popover.ha-menu modelbutton image { margin-right: 12px; -gtk-icon-size: 24px; co
 /* Navigation drawer (ha-sidebar: 256 px, 40 px rows) */
 .ha-drawer { background: var(--ctrl-surface); }
 .ha-drawer-head { min-height: 56px; padding: 0 16px 0 20px; border-bottom: 1px solid var(--ctrl-divider); }
-.ha-drawer-title { font-size: 20px; font-weight: 400; }
+.ha-drawer-title { font-size: 15pt; font-weight: 400; }
 .ha-drawer-list { padding: 8px 0 4px 0; }
 .ha-drawer-list.bottom { border-top: 1px solid var(--ctrl-divider); padding: 8px 0 8px 0; }
 button.ha-drawer-item { min-height: 40px; margin: 0 12px 4px 4px; padding: 0 12px; border-radius: 12px; background: transparent; box-shadow: none; border: none; }
@@ -306,28 +306,28 @@ button.ha-drawer-item:hover { background: color-mix(in srgb, var(--window-fg-col
 button.ha-drawer-item.selected { background: color-mix(in srgb, var(--accent-bg-color) 18%, transparent); }
 button.ha-drawer-item.selected .ha-drawer-label, button.ha-drawer-item.selected .ha-drawer-icon { color: var(--ctrl-accent-text); }
 .ha-drawer-icon { margin-right: 16px; color: var(--ctrl-muted); }
-.ha-drawer-label { font-size: 14px; font-weight: 500; }
-.ha-drawer-badge { min-width: 20px; min-height: 20px; padding: 0 5px; border-radius: 999px; background: var(--ctrl-warning); color: #000000; font-size: 12px; font-weight: 600; }
+.ha-drawer-label { font-size: 10.5pt; font-weight: 500; }
+.ha-drawer-badge { min-width: 20px; min-height: 20px; padding: 0 5px; border-radius: 999px; background: var(--ctrl-warning); color: #000000; font-size: 9pt; font-weight: 600; }
 button.ha-drawer-item.user { min-height: 48px; }
-.ha-user-badge { min-width: 40px; min-height: 40px; margin: 0 8px 0 -4px; border-radius: 999px; background: var(--ctrl-tab-fill); color: var(--ctrl-tab-ink); font-size: 16px; font-weight: 500; }
+.ha-user-badge { min-width: 40px; min-height: 40px; margin: 0 8px 0 -4px; border-radius: 999px; background: var(--ctrl-tab-fill); color: var(--ctrl-tab-ink); font-size: 12pt; font-weight: 500; }
 
 /* Views and sections (8 px from the edges, 24 px between sections, 56 px rows 8 px apart) */
 .ha-view { margin: 0; }
 .ha-view-header.ha-text-only { padding: 0 8px; }
-.ha-section-heading { margin: 12px 16px 8px 16px; font-size: 16px; color: var(--ctrl-muted); }
+.ha-section-heading { margin: 12px 16px 8px 16px; font-size: 12pt; color: var(--ctrl-muted); }
 
 /* Cards (Ctrl surface, rounded) */
 .ha-card { padding: 16px; border-radius: 22px; background: var(--ctrl-surface); }
-.card-title { font-size: 24px; font-weight: 400; }
-.ha-card-header-small { font-size: 16px; }
+.card-title { font-size: 18pt; font-weight: 400; }
+.ha-card-header-small { font-size: 12pt; }
 .ha-card-more { margin: 6px; }
 
 /* Button card (Home Assistant's: no side padding, the 4 % above and below are laid out by HcButtonCard;
    name 16 px, state 0.9 rem in the secondary colour) */
 .ha-card.ha-button-card { padding: 0; }
 .ha-button-card > label { margin: 0 6px; }
-.ha-button-card .tile-name { font-size: 16px; font-weight: 500; }
-.ha-button-card .tile-state { font-family: inherit; font-size: 14.4px; color: var(--ctrl-muted); }
+.ha-button-card .tile-name { font-size: 12pt; font-weight: 500; }
+.ha-button-card .tile-state { font-family: inherit; font-size: 10.8pt; color: var(--ctrl-muted); }
 
 /* Tile card (56 px a row: 36 px icon in a rounded square, name and state) */
 .tile.ha-tile, .ha-tile { padding: 10px; min-height: 0; border-radius: 18px; background: var(--ctrl-surface); }
@@ -335,8 +335,8 @@ button.ha-drawer-item.user { min-height: 48px; }
 .ha-tile button.tile-icon, .ha-tile .ha-tile-icon { min-width: 36px; min-height: 36px; border-radius: 12px; padding: 0; }
 .ha-tile button.tile-icon image { -gtk-icon-size: 24px; }
 .ha-tile .ha-tile-icon.plain { background: transparent; min-width: 36px; min-height: 36px; }
-.ha-tile .tile-name { font-size: 14px; font-weight: 500; }
-.ha-tile .tile-state { font-family: inherit; font-size: 12px; font-weight: 400; color: color-mix(in srgb, var(--window-fg-color) 80%, transparent); }
+.ha-tile .tile-name { font-size: 10.5pt; font-weight: 500; }
+.ha-tile .tile-state { font-family: inherit; font-size: 9pt; font-weight: 400; color: color-mix(in srgb, var(--window-fg-color) 80%, transparent); }
 .ha-tile .ha-feature { min-height: 42px; }
 .ha-tile .ha-feature scale.ha-slider trough { min-height: 42px; border-radius: 12px; background: var(--ctrl-raised); }
 .ha-tile .ha-feature scale.ha-slider highlight { min-height: 42px; border-radius: 12px; }
@@ -345,45 +345,45 @@ button.ha-drawer-item.user { min-height: 48px; }
 
 /* Badges (36 px pills, centred) and headings */
 .ha-badge { min-height: 34px; padding: 0 12px 0 10px; border-radius: 999px; background: var(--ctrl-surface); border: 1px solid var(--ctrl-border); }
-.ha-badge-state { font-size: 12px; font-weight: 500; }
-.ha-badge-name { font-size: 10px; font-weight: 500; color: var(--ctrl-muted); }
+.ha-badge-state { font-size: 9pt; font-weight: 500; }
+.ha-badge-name { font-size: 7.5pt; font-weight: 500; color: var(--ctrl-muted); }
 .ha-heading-badge { padding: 0; background: none; border: none; }
-.ha-heading-badge .ha-badge-state { font-size: 14px; font-weight: 400; color: var(--ctrl-muted); }
+.ha-heading-badge .ha-badge-state { font-size: 10.5pt; font-weight: 400; color: var(--ctrl-muted); }
 .ha-heading-badge image { color: var(--ctrl-muted); }
-.ha-heading-button { min-height: 26px; padding: 0 10px; border-radius: 999px; background: var(--ctrl-raised); font-size: 14px; font-weight: 500; }
+.ha-heading-button { min-height: 26px; padding: 0 10px; border-radius: 999px; background: var(--ctrl-raised); font-size: 10.5pt; font-weight: 500; }
 .ha-heading { margin: 0 8px; min-height: 26px; }
-.ha-heading-text { font-size: 16px; font-weight: 400; letter-spacing: 0; }
+.ha-heading-text { font-size: 12pt; font-weight: 400; letter-spacing: 0; }
 .ha-heading-subtitle { margin: 0 8px; min-height: 24px; }
-.ha-heading-subtitle-text { font-family: inherit; font-size: 14px; font-weight: 500; letter-spacing: 0; color: var(--ctrl-muted); }
+.ha-heading-subtitle-text { font-family: inherit; font-size: 10.5pt; font-weight: 500; letter-spacing: 0; color: var(--ctrl-muted); }
 
 /* Entities card rows (40 px, icon, name, state on the right) */
 .ha-row { min-height: 40px; }
-.ha-row-name { font-size: 14px; }
-.ha-row-state { font-size: 14px; }
+.ha-row-name { font-size: 10.5pt; }
+.ha-row-state { font-size: 10.5pt; }
 .ha-state-row { min-height: 48px; }
 
 /* Summary cards, empty state */
 .ha-summary { min-height: 0; }
 .ha-empty-state { margin: 48px 24px; }
-.ha-empty-title { font-size: 22px; font-weight: 500; }
+.ha-empty-title { font-size: 16.5pt; font-weight: 500; }
 .ha-media-item { padding: 8px; }
 .ha-media-thumb { border-radius: 12px; background: var(--ctrl-raised); }
 
 /* The details sheet: the big state, the big controls, the attributes */
 .ha-state-info { margin-top: 12px; }
-.ha-big-state { font-size: 44px; font-weight: 400; }
-.ha-state-when { font-size: 16px; font-weight: 500; color: color-mix(in srgb, var(--window-fg-color) 85%, transparent); }
-.ha-big-number { font-size: 52px; font-weight: 400; }
-.ha-dial-mode { font-size: 14px; font-weight: 500; }
-.ha-dial-current { font-size: 13px; color: var(--ctrl-muted); }
+.ha-big-state { font-size: 33pt; font-weight: 400; }
+.ha-state-when { font-size: 12pt; font-weight: 500; color: color-mix(in srgb, var(--window-fg-color) 85%, transparent); }
+.ha-big-number { font-size: 39pt; font-weight: 400; }
+.ha-dial-mode { font-size: 10.5pt; font-weight: 500; }
+.ha-dial-current { font-size: 9.75pt; color: var(--ctrl-muted); }
 button.ha-dial-button { min-width: 48px; min-height: 48px; padding: 0; border-radius: 999px; background: transparent; border: 1px solid var(--ctrl-highest); }
 .ha-mode-bar { padding: 6px; border-radius: 999px; background: var(--ctrl-raised); }
 button.ha-mode-button { min-width: 48px; min-height: 48px; padding: 0; border-radius: 999px; background: transparent; }
 button.ha-mode-button:checked { background: var(--ctrl-strong); color: var(--ctrl-on-strong); }
 button.ha-mode-button image { -gtk-icon-size: 24px; }
 .ha-expander { margin-top: 8px; }
-.ha-expander > title { min-height: 48px; padding: 0 4px; font-size: 16px; }
-.ha-thermostat-name { font-size: 14px; font-weight: 500; margin-top: 4px; }
+.ha-expander > title { min-height: 48px; padding: 0 4px; font-size: 12pt; }
+.ha-thermostat-name { font-size: 10.5pt; font-weight: 500; margin-top: 4px; }
 .ha-thermostat { padding: 12px 16px 16px 16px; }
 .ha-tile-icon.plain.hc-red, .ha-heading-button.hc-red { color: #F44336; }
 .ha-heading-button.hc-red { background: color-mix(in srgb, #F44336 22%, transparent); }
@@ -431,24 +431,24 @@ button.ha-mode-button image { -gtk-icon-size: 24px; }
 .ha-tile .ha-feature-pill { border-radius: 12px; background: var(--ctrl-raised); }
 .ha-tile .ha-feature-pill button.ha-feature-button { background: transparent; min-width: 48px; }
 .ha-row-icon { min-width: 40px; }
-.ha-row-state { font-size: 14px; color: var(--window-fg-color); }
-.ha-glance-name { font-size: 14px; color: var(--window-fg-color); }
-.ha-glance-item .tile-state { font-family: inherit; font-size: 14px; color: var(--window-fg-color); }
+.ha-row-state { font-size: 10.5pt; color: var(--window-fg-color); }
+.ha-glance-name { font-size: 10.5pt; color: var(--window-fg-color); }
+.ha-glance-item .tile-state { font-family: inherit; font-size: 10.5pt; color: var(--window-fg-color); }
 .ha-glance-item { padding: 8px 0; }
-.ha-alarm-chip { min-height: 36px; padding: 0 14px 0 10px; border-radius: 999px; background: var(--ctrl-raised); font-size: 14px; }
+.ha-alarm-chip { min-height: 36px; padding: 0 14px 0 10px; border-radius: 999px; background: var(--ctrl-raised); font-size: 10.5pt; }
 .ha-alarm-chip.hc-grey { background: color-mix(in srgb, #9E9E9E 60%, transparent); color: #FFFFFF; }
-button.ha-control-button { min-height: 64px; padding: 8px 4px; border-radius: 16px; background: var(--ctrl-raised); font-size: 14px; font-weight: 500; }
-.ha-climate-caption { font-size: 14px; color: var(--ctrl-muted); }
-.ha-climate-current { font-size: 20px; font-weight: 500; }
-.ha-big-unit { font-size: 18px; font-weight: 400; }
-.ha-big-decimal { font-size: 22px; font-weight: 400; }
+button.ha-control-button { min-height: 64px; padding: 8px 4px; border-radius: 16px; background: var(--ctrl-raised); font-size: 10.5pt; font-weight: 500; }
+.ha-climate-caption { font-size: 10.5pt; color: var(--ctrl-muted); }
+.ha-climate-current { font-size: 15pt; font-weight: 500; }
+.ha-big-unit { font-size: 13.5pt; font-weight: 400; }
+.ha-big-decimal { font-size: 16.5pt; font-weight: 400; }
 button.ha-mode-chip { min-height: 56px; padding: 0 16px; border-radius: 16px; background: var(--ctrl-raised); }
-.ha-chip-title { font-size: 12px; color: var(--ctrl-muted); }
-.ha-chip-value { font-size: 16px; }
+.ha-chip-title { font-size: 9pt; color: var(--ctrl-muted); }
+.ha-chip-value { font-size: 12pt; }
 button.ha-swatch { min-width: 40px; min-height: 40px; padding: 0; border-radius: 999px; border: none; }
 /* Icons in their state's colour; Home Assistant's blue for the rest, here the Ctrl accent */
-.ha-gauge-value { font-size: 36px; font-weight: 400; }
-.ha-gauge-name { font-size: 15px; }
+.ha-gauge-value { font-size: 27pt; font-weight: 400; }
+.ha-gauge-name { font-size: 11.25pt; }
 button.ha-dial-button.heat { border-color: #FF8100; }
 button.ha-dial-button.cool { border-color: #2B9AF9; }
 button.ha-mode-button.ha-mode-first:checked { background: var(--window-fg-color); color: var(--window-bg-color); }
@@ -479,14 +479,14 @@ button.ha-swatch { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--window-f
 .ha-tile .ha-feature-ranged { min-width: 0; }
 .ha-tile .ha-feature-ranged .ha-feature-pill { min-width: 0; }
 .ha-tile .ha-feature-ranged .ha-feature-pill button.ha-feature-button { min-width: 22px; }
-.ha-tile .ha-feature-ranged .ha-feature-value { font-size: 13px; }
+.ha-tile .ha-feature-ranged .ha-feature-value { font-size: 9.75pt; }
 /* Inside dashboards Home Assistant uses its UI font everywhere: no mono secondary texts. */
 .ha-view .meta, .ha-view .tile-state, .ha-view .card-note, .ha-view .ha-row-section, .ha-view .attr-key, .ha-view .numeric, .ha-view .sheet-sub { font-family: inherit; letter-spacing: 0; }
 .ha-tile .ha-feature scale.ha-slider { padding: 0; margin: 0; min-height: 42px; }
 
 /* Custom cards: Bambu Lab (ha-bambulab-cards) */
 .bambu-card { padding: 12px; }
-.bambu-chip { padding: 2px 7px; border-radius: 8px; background: rgba(0, 0, 0, 0.55); color: #FFFFFF; font-size: 13px; font-weight: 500; }
+.bambu-chip { padding: 2px 7px; border-radius: 8px; background: rgba(0, 0, 0, 0.55); color: #FFFFFF; font-size: 9.75pt; font-weight: 500; }
 .bambu-chip image { color: #FFFFFF; }
 .bambu-chip.hot { background: rgba(255, 100, 0, 0.35); box-shadow: 0 0 14px rgba(255, 100, 0, 0.55); }
 .bambu-chip.cool { background: rgba(40, 80, 255, 0.35); box-shadow: 0 0 14px rgba(40, 80, 255, 0.5); }
@@ -496,10 +496,10 @@ button.ha-swatch { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--window-f
 .bambu-spool { padding: 3px; border-radius: 11px; border: 2px solid transparent; }
 .bambu-spool.active, .bambu-gauge.active { border-color: var(--accent-bg-color); box-shadow: 0 0 10px color-mix(in srgb, var(--accent-bg-color) 45%, transparent); }
 .bambu-gauge { padding: 4px; border-radius: 14px; border: 2px solid transparent; }
-.bambu-tray-label { padding: 6px 4px; border-radius: 8px; background: var(--ctrl-raised); font-size: 12px; font-weight: 500; }
+.bambu-tray-label { padding: 6px 4px; border-radius: 8px; background: var(--ctrl-raised); font-size: 9pt; font-weight: 500; }
 .bambu-tray-label.plain { background: none; padding: 0; color: var(--ctrl-muted); }
 .bambu-info { margin: 0 2px 8px 2px; }
-.bambu-info-value { font-size: 14px; }
+.bambu-info-value { font-size: 10.5pt; }
 .bambu-ams-body { padding: 10px 8px; border-radius: 16px; background: var(--ctrl-raised); }
 .bambu-buttons { margin-top: 8px; }
 .bambu-button { min-height: 42px; border-radius: 21px; padding: 0 10px; background: var(--ctrl-raised); }
@@ -516,12 +516,12 @@ button.ha-swatch { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--window-f
 .bambu-progress trough, .bambu-progress progress { min-height: 6px; border-radius: 3px; }
 .bambu-progress progress { background: #4CAF50; }
 .bambu-side { padding: 8px; border-radius: 12px; background: var(--ctrl-raised); }
-.bambu-side-value { font-size: 18px; font-weight: 600; }
+.bambu-side-value { font-size: 13.5pt; font-weight: 600; }
 .bambu-cover { border-radius: 12px; }
 
 /* Custom cards: TV remotes (ccwgtv-remote-card, android-tv-card) */
 .ccw-card { padding: 4px 0; }
-.ccw-title { padding: 5px 10px; border-radius: 10px; background: var(--ctrl-raised); font-size: 14px; }
+.ccw-title { padding: 5px 10px; border-radius: 10px; background: var(--ctrl-raised); font-size: 10.5pt; }
 .ccw-button { padding: 0; min-width: 0; min-height: 0; border-radius: 999px; background: #DDDDDD; color: #222222; box-shadow: none; }
 .ccw-button.dpad { background: transparent; color: #333333; }
 .ccw-button.assistant { background: #555555; color: #FFFFFF; }

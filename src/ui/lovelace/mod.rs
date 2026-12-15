@@ -260,7 +260,7 @@ impl Home {
         if !Self::use_dashboards() {
             return OWN.into();
         }
-        if let Some(k) = self.key.borrow().clone() {
+        if let Some(k) = { let v = self.key.borrow().clone(); v } {
             return k;
         }
         let sid = server_id();

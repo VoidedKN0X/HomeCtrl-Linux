@@ -942,7 +942,7 @@ pub fn on_connected(f: impl Fn(&Rc<Conn>) + 'static) {
 /// Calls `f` with every change on server `id` while `owner` lives ("" = the active server).
 pub fn watch(owner: &impl IsA<gtk::Widget>, id: &str, f: impl Fn(&Change) + 'static) {
     let w = owner.upcast_ref::<gtk::Widget>().downgrade();
-    WATCHERS.with(|l| l.borrow_mut().push(Watcher { owner: w, server: id.to_string(), f: Rc::new(f), rooted: Cell::new(false) }));
+    WATCHERS.with(|l| l.borrow_mut().push(Watcher { owner: w, server: id.to_string(), f: crate::ui::release::tie(owner, Rc::new(f) as Rc<dyn Fn(&Change)>), rooted: Cell::new(false) }));
 }
 
 /// Someone who wants changes while its widget lives. Closures often hold their own widget, so a
@@ -950,13 +950,17 @@ pub fn watch(owner: &impl IsA<gtk::Widget>, id: &str, f: impl Fn(&Change) + 'sta
 struct Watcher {
     owner: glib::WeakRef<gtk::Widget>,
     server: String,
-    f: Rc<dyn Fn(&Change)>,
+    /// The owner keeps the closure (release::tie): a closed screen lets go of it at once.
+    f: std::rc::Weak<dyn Fn(&Change)>,
     rooted: Cell<bool>,
 }
 
 impl Watcher {
     fn alive(&self) -> bool {
         let Some(w) = self.owner.upgrade() else { return false };
+        if self.f.strong_count() == 0 {
+            return false;
+        }
         if w.root().is_some() {
             self.rooted.set(true);
             true
@@ -990,7 +994,7 @@ fn emit(server_id: &str, change: &Change) {
     let list: Vec<_> = WATCHERS.with(|w| {
         let mut w = w.borrow_mut();
         w.retain(Watcher::alive);
-        w.iter().filter(|x| x.server == server_id || (x.server.is_empty() && server_id == active)).map(|x| x.f.clone()).collect()
+        w.iter().filter(|x| x.server == server_id || (x.server.is_empty() && server_id == active)).filter_map(|x| x.f.upgrade()).collect()
     });
     for f in list {
         f(change);

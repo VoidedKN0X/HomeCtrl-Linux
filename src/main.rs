@@ -103,6 +103,9 @@ fn main() -> gtk::glib::ExitCode {
             gtk::IconTheme::for_display(&d).add_resource_path("/com/vknxworks/HomeCtrl/icons");
         }
         gtk::Window::set_default_icon_name(APP_ICON);
+        // Test hook: HOMECTRL_TEST_FONT / CTRL_FONT_SCALE=1.25 scales every text like the phone's text size setting.
+        #[cfg(feature = "testhooks")]
+        ui::soak::font("HOMECTRL_TEST_FONT");
         let mut p = data::prefs::load();
         // Testing hooks: HOMECTRL_THEME=light|dark|black and HOMECTRL_WALLPAPER=0 (HomeCtrl's own lime).
         if test_mode() {

@@ -243,7 +243,7 @@ pub fn secondary_button(text: &str) -> gtk::Button {
 
 pub fn icon_label_button(icon: &str, text: &str, classes: &[&str]) -> gtk::Button {
     let b = gtk::Button::new();
-    b.set_child(Some(&adw::ButtonContent::builder().icon_name(icon).label(text).build()));
+    b.set_child(Some(&adw::ButtonContent::builder().icon_name(icon).label(text).can_shrink(true).build()));
     for c in classes {
         b.add_css_class(c);
     }

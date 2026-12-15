@@ -19,6 +19,21 @@ pub mod settings;
 pub mod shot;
 pub mod signin;
 pub mod tile;
+#[cfg(feature = "testhooks")]
+pub mod frametest;
+/// Test builds: frametest.rs reports the bar's blur; this app has none (as on Android).
+#[cfg(feature = "testhooks")]
+pub mod blurbar {
+    pub fn enabled() -> bool {
+        false
+    }
+    pub fn radius() -> f32 {
+        0.0
+    }
+}
+pub mod release;
+#[cfg(feature = "testhooks")]
+pub mod soak;
 pub mod util;
 pub mod widgets;
 pub mod window;
@@ -119,7 +134,7 @@ fn when_loaded(f: impl FnOnce() + 'static) {
     gtk::glib::timeout_add_local(std::time::Duration::from_millis(250), move || {
         tries.set(tries.get() + 1);
         if crate::live::active().is_some_and(|c| c.loaded()) || tries.get() > 80 {
-            if let Some(f) = f.borrow_mut().take() {
+            if let Some(f) = { let v = f.borrow_mut().take(); v } {
                 f();
             }
             return gtk::glib::ControlFlow::Break;

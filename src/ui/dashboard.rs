@@ -193,7 +193,7 @@ pub fn content(win: &Window) -> gtk::Box {
                 b.connect_clicked(move |_| {
                     filter.replace(key2.clone());
                     prefs::update(|p| p.home_filter = key2.clone());
-                    if let Some(r) = rerender.as_ref() {
+                    if let Some(r) = rerender.as_ref().and_then(|w| w.upgrade()) {
                         let r = r.clone();
                         glib::idle_add_local_once(move || r());
                     }
@@ -266,7 +266,8 @@ pub fn content(win: &Window) -> gtk::Box {
             }
         })
     };
-    RERENDER.with(|r| r.replace(Some(render.clone())));
+    // Weak: the content keeps the render (a rebuilt or closed dashboard goes with its widgets).
+    RERENDER.with(|r| r.replace(Some(crate::ui::release::tie(&content, render.clone()))));
     render();
     // Rebuilt when the registry changes, the full list arrives, entities come or go, or favourites change.
     let planned = Rc::new(Cell::new(false));
@@ -311,5 +312,5 @@ pub fn content(win: &Window) -> gtk::Box {
 }
 
 thread_local! {
-    static RERENDER: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
+    static RERENDER: RefCell<Option<std::rc::Weak<dyn Fn()>>> = const { RefCell::new(None) };
 }

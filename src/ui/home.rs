@@ -361,7 +361,8 @@ fn open_pushed(win: &Window, which: &'static str, title: &str, build: impl FnOnc
     let Some(s) = current() else { return };
     let kept = s.pushed.borrow().get(which).cloned();
     if let Some(p) = kept {
-        if p.parent().is_none() {
+        // Not already on the stack: push it again.
+        if !win.nav().navigation_stack().iter::<adw::NavigationPage>().flatten().any(|x| x == p) {
             win.push(&p);
         }
         return;
@@ -370,6 +371,9 @@ fn open_pushed(win: &Window, which: &'static str, title: &str, build: impl FnOnc
     let content = build(&actions);
     let page = sub_page(title, &content, Some(&actions));
     s.pushed.borrow_mut().insert(which, page.clone());
+    // Added for good: it stays in the navigation view when popped, so it's kept as it is (not freed
+    // like a closed screen, see release.rs).
+    win.nav().add(&page);
     win.push(&page);
 }
 
@@ -483,6 +487,20 @@ pub fn page(win: &Window) -> adw::NavigationPage {
                 sc.vadjustment().set_value(px);
             }
         });
+    }
+    // HOMECTRL_TEST_SOAK=<secs> (test builds): every few seconds the next tab or screen, for long runs.
+    #[cfg(feature = "testhooks")]
+    {
+        let steps = ["home", "entities", "assist", "logbook", "history", "energy", "media", "todo", "calendar", "search", "you", "settings", "server", "favourites", "notifications", "dashboards", "entity/light.ceiling_lights", "entity/climate.hvac", "entity/sensor.outside_temperature", "camera/camera.demo_camera", "logbook/light.ceiling_lights", "entity/media_player.living_room", "entity/cover.kitchen_window", "entity/vacuum.0_ground_floor", "entity/lock.front_door", "entity/alarm_control_panel.security", "dashboard/test-sections", "dashboard/test-sections/energy", "quick/light.kitchen_lights"]
+            .into_iter()
+            .map(|t| {
+                let w = win.clone();
+                (t, std::rc::Rc::new(move || crate::ui::open_target(&w, t)) as std::rc::Rc<dyn Fn()>)
+            })
+            .collect();
+        crate::ui::soak::start(win.widget(), "HOMECTRL_TEST_SOAK", "HOMECTRL_TEST_FONT", steps);
+        // HOMECTRL_TEST_FRAMES=12: after 12 s, scrolls the longest visible list for 4 s and prints the frame times.
+        crate::ui::frametest::schedule(win.widget(), "HOMECTRL_TEST_FRAMES");
     }
     adw::NavigationPage::builder().title("HomeCtrl").tag("home").child(&split).build()
 }

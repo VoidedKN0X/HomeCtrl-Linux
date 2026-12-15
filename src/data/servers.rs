@@ -314,22 +314,22 @@ pub fn any_sealed() -> bool {
 // ---------------------------------------------------------------- watching (main thread)
 
 thread_local! {
-    static WATCHERS: std::cell::RefCell<Vec<(gtk::glib::WeakRef<gtk::Widget>, std::rc::Rc<dyn Fn()>)>> = const { std::cell::RefCell::new(Vec::new()) };
+    static WATCHERS: std::cell::RefCell<Vec<(gtk::glib::WeakRef<gtk::Widget>, std::rc::Weak<dyn Fn()>)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// Calls `f` whenever the servers change, while `owner` lives.
 pub fn watch(owner: &impl gtk::prelude::IsA<gtk::Widget>, f: impl Fn() + 'static) {
     use gtk::prelude::*;
     let w = owner.upcast_ref::<gtk::Widget>().downgrade();
-    let _ = WATCHERS.try_with(|l| l.borrow_mut().push((w, std::rc::Rc::new(f))));
+    let _ = WATCHERS.try_with(|l| l.borrow_mut().push((w, crate::ui::release::tie(owner, std::rc::Rc::new(f) as std::rc::Rc<dyn Fn()>))));
 }
 
 fn changed() {
     let list: Vec<_> = WATCHERS
         .try_with(|w| {
             let mut w = w.borrow_mut();
-            w.retain(|(r, _)| r.upgrade().is_some());
-            w.iter().map(|(_, f)| f.clone()).collect()
+            w.retain(|(r, f)| r.upgrade().is_some() && f.strong_count() > 0);
+            w.iter().filter_map(|(_, f)| f.upgrade()).collect()
         })
         .unwrap_or_default();
     for f in list {

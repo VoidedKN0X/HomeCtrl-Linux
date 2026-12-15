@@ -98,14 +98,17 @@ pub fn climate_dial(win: &Window, id: &str, size: i32) -> gtk::Widget {
     mid.append(&cur_box);
     overlay.add_overlay(&mid);
     root.append(&overlay);
+    // Over the bottom fifth of the dial, as Home Assistant's (an overlay: a negative margin would
+    // make the row's size negative, which GTK warns about).
     let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 24);
     buttons.set_halign(gtk::Align::Center);
-    buttons.set_margin_top(-(size / 5));
+    buttons.set_valign(gtk::Align::Start);
+    buttons.set_margin_top(size - size / 5);
     let minus = gtk::Button::builder().icon_name("mdi-minus-symbolic").tooltip_text(t("Lower")).css_classes(["ha-dial-button"]).valign(gtk::Align::Center).build();
     let plus = gtk::Button::builder().icon_name("mdi-plus-symbolic").tooltip_text(t("Higher")).css_classes(["ha-dial-button"]).valign(gtk::Align::Center).build();
     buttons.append(&minus);
     buttons.append(&plus);
-    root.append(&buttons);
+    overlay.add_overlay(&buttons);
     let (minus_c, plus_c) = (minus.clone(), plus.clone());
     let st = Rc::new(RefCell::new(DialState { min: 7.0, max: 35.0, step: 0.5, low: None, high: None, target: None, current: None, mode: String::new(), dragging: None, touched: 0 }));
     let unit = live::active().map(|c| c.temperature_unit()).unwrap_or_else(|| "°C".into());

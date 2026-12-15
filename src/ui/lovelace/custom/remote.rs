@@ -138,6 +138,7 @@ pub fn ccwgtv(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
             b.set_child(Some(&img));
         }
         b.update_property(&[gtk::accessible::Property::Label(&s.name.replace('_', " "))]);
+        b.set_tooltip_text(Some(&s.name.replace('_', " ")));
         b.set_widget_name(&format!("{},{},{},{}", s.x - s.w / 2.0, s.y - s.h / 2.0, s.w, s.h));
         let a = cfg[s.name].clone();
         if a.is_object() {

@@ -32,8 +32,14 @@ async fn keyring() -> Option<oo7::Keyring> {
     Some(kr)
 }
 
-/// Runs `fut` to completion from any thread (the GTK main thread or a Tokio worker).
-fn block<T: Send + 'static>(fut: impl std::future::Future<Output = T> + Send + 'static) -> T {
+/// How long a keyring call may take: a keyring that never answers (a stuck unlock prompt, no
+/// secret service) must not hang the window.
+const WAIT: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// Runs `fut` to completion from any thread (the GTK main thread or a Tokio worker), giving up
+/// (None) after [WAIT].
+fn block<T: Send + 'static>(fut: impl std::future::Future<Output = Option<T>> + Send + 'static) -> Option<T> {
+    let fut = async move { tokio::time::timeout(WAIT, fut).await.ok().flatten() };
     if tokio::runtime::Handle::try_current().is_ok() {
         // A runtime of its own: the shared one may have every worker waiting on the keyring.
         std::thread::spawn(move || tokio::runtime::Builder::new_current_thread().enable_all().build().expect("runtime").block_on(fut)).join().expect("keyring thread")
@@ -91,6 +97,7 @@ pub fn delete(kind: &'static str) {
         if let Some(kr) = keyring().await {
             let _ = kr.delete(&attrs(kind)).await;
         }
+        Some(())
     });
 }
 

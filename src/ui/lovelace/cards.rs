@@ -2003,7 +2003,7 @@ fn weather(ctx: &Rc<Ctx>, cfg: &Value) -> gtk::Widget {
 
 /// A short weekday name in the phone's language.
 fn weekday(ts: f64) -> String {
-    gtk::glib::DateTime::from_unix_local(ts as i64).ok().and_then(|d| d.format("%a").ok()).map(|s| s.to_string()).unwrap_or_default()
+    gtk::glib::DateTime::from_unix_local(ts as i64).ok().map(|d| crate::i18n::format_date(&d, "%a")).map(|s| s.to_string()).unwrap_or_default()
 }
 
 // ---------------------------------------------------------------- alarm panel
