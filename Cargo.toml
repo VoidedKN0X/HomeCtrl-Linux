@@ -1,6 +1,6 @@
 [package]
 name = "homectrl"
-version = "1.0.5"
+version = "1.0.6"
 edition = "2024"
 license = "GPL-3.0-only"
 description = "HomeCtrl for Linux phones: a native Home Assistant client (GTK4/libadwaita)"
