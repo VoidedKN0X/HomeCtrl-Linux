@@ -68,7 +68,10 @@ pub fn open(win: &Window, server: Option<&str>) {
                 x.connect_clicked(move |_| dismiss(&w, vec![id2.clone()]));
                 head.append(&x);
                 card.append(&head);
-                card.append(&gtk::Label::builder().label(v["message"].as_str().unwrap_or("")).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).xalign(0.0).selectable(true).build());
+                // Home Assistant's notifications are Markdown (it showed "**bold**" with its asterisks).
+                let msg = gtk::Label::builder().wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).xalign(0.0).selectable(true).use_markup(true).build();
+                msg.set_markup(&crate::ui::lovelace::markdown::to_markup(v["message"].as_str().unwrap_or("")));
+                card.append(&msg);
                 if let Some(when) = v["created_at"].as_str().and_then(crate::api::ha::parse_time) {
                     card.append(&gtk::Label::builder().label(crate::fmt::relative(when)).css_classes(["meta"]).xalign(0.0).build());
                 }

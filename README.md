@@ -168,6 +168,14 @@ entities left out as in Home Assistant, unless "Show hidden and diagnostic entit
 - **Desktop actions** (long-press in the app grid): Assist, Search entities, Favourites, Notifications;
   and `homectrl://` links (`homectrl://entity/light.kitchen`), which HomeCtrl can be the default for
 
+## A safer sign-in
+
+- **Use a Home Assistant user that isn't an administrator** for the phone when you can: HomeCtrl then can
+  switch and read what that user may, and a lost phone can't change your Home Assistant's settings,
+  add-ons or users. (Some admin-only pages, like updates and repairs, stay empty for such a user.)
+- **Plain `http://` only works for an address on your home network** (`homeassistant.local`, a private
+  address). A new address on the internet needs `https://`; one you saved before keeps working.
+
 ## Install
 
 **With apk (recommended).** Add the [Ctrl apk repository](https://github.com/VoidedKN0X/ctrl-apk) to the phone once (three commands, in its README), then:

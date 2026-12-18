@@ -237,6 +237,13 @@ pub fn open(win: &Window, existing: Option<&str>) {
                 show(t("That doesn't look like an address. Try http://homeassistant.local:8123"), "error");
                 return None;
             }
+            // Plain HTTP only reaches a server on your own network (N1): on a public address the sign-in
+            // would cross the internet readable. An address this server already had keeps working.
+            let had = |u: &str| old.as_ref().is_some_and(|o| o.internal_url == u || o.external_url == u);
+            if [&ln, &rn].into_iter().flatten().any(|u| u.starts_with("http://") && !crate::data::guard::plain_http_ok(u) && !had(u)) {
+                show(t("An http:// address only works on your home network (like http://homeassistant.local:8123). For an address on the internet use https://, or your sign-in would travel unencrypted."), "error");
+                return None;
+            }
             let mut s = old.clone().unwrap_or_else(|| Server { id: uuid::Uuid::new_v4().to_string(), sensor_interval_min: 15, ..Default::default() });
             s.internal_url = ln.unwrap_or_default();
             s.external_url = rn.unwrap_or_default();

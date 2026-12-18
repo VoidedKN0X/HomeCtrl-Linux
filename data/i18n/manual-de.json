@@ -559,5 +559,6 @@
 "{n} update available": "{n} Update verfügbar",
 "{n} updates available": "{n} Updates verfügbar",
 "{time} left": "noch {time}",
-"{type}: custom cards aren't shown in HomeCtrl.": "{type}: benutzerdefinierte Karten werden in HomeCtrl nicht angezeigt."
+"{type}: custom cards aren't shown in HomeCtrl.": "{type}: benutzerdefinierte Karten werden in HomeCtrl nicht angezeigt.",
+"An http:// address only works on your home network (like http://homeassistant.local:8123). For an address on the internet use https://, or your sign-in would travel unencrypted.": "Eine http://-Adresse funktioniert nur in deinem Heimnetz (wie http://homeassistant.local:8123). Für eine Adresse im Internet nimm https://, sonst ginge deine Anmeldung unverschlüsselt übers Netz."
 }

@@ -626,5 +626,6 @@
 "{n} update available": "{n} update beschikbaar",
 "{n} updates available": "{n} updates beschikbaar",
 "{time} left": "nog {time}",
-"{type}: custom cards aren't shown in HomeCtrl.": "{type}: aangepaste kaarten worden niet getoond in HomeCtrl."
+"{type}: custom cards aren't shown in HomeCtrl.": "{type}: aangepaste kaarten worden niet getoond in HomeCtrl.",
+"An http:// address only works on your home network (like http://homeassistant.local:8123). For an address on the internet use https://, or your sign-in would travel unencrypted.": "Een http://-adres werkt alleen op je thuisnetwerk (zoals http://homeassistant.local:8123). Gebruik voor een adres op internet https://, anders gaat je aanmelding onversleuteld over het net."
 }
