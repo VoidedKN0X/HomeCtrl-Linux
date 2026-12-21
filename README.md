@@ -1,6 +1,6 @@
 # HomeCtrl for Linux phones
 
-[![Tests](https://github.com/VoidedKN0X/HomeCtrl-Linux/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/VoidedKN0X/HomeCtrl-Linux/actions/workflows/ci.yml)
+[![Tests](https://github.com/VoidedKN0X/HomeCtrl-Linux/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/VoidedKN0X/HomeCtrl-Linux/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/VoidedKN0X/HomeCtrl-Linux?label=release)](https://github.com/VoidedKN0X/HomeCtrl-Linux/releases/latest) [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
 A native [Home Assistant](https://www.home-assistant.io) app for Linux phones (postmarketOS, Alpine,
 Phosh), in Rust with GTK4 and libadwaita. Part of the Ctrl series by VKNXWorks, with the series'
@@ -198,10 +198,6 @@ cd HomeCtrl-Linux-1.0.0-aarch64-alpine && sh install.sh
 
 UPower (battery sensors) and fprintd (fingerprint unlock) are used when they're there.
 
-## Development
-
-Building from source and testing: [DEVELOPMENT.md](DEVELOPMENT.md).
-
 ## Built by GitHub
 
 **Built by GitHub, not on a personal computer.** Releases are built by [GitHub Actions](.github/workflows/ci.yml)
@@ -212,6 +208,43 @@ builds has no secrets and the job that publishes runs none of the app's code.
 the release notes, and check where it was built with the [GitHub CLI](https://cli.github.com/):
 `gh attestation verify HomeCtrl-Linux-<version>-aarch64-alpine.tar.gz -R VoidedKN0X/HomeCtrl-Linux --signer-workflow VoidedKN0X/ctrl-apk/.github/workflows/app-release.yml`
 (the release workflow is shared by all Ctrl apps and lives in the Ctrl apk repository).
+
+## Privacy
+
+HomeCtrl has no server of its own and no analytics. It only talks to the servers and services you set up or that the app is for, and sends your data, sign-ins and keys nowhere else.
+
+## Security
+
+Found a security problem? Please don't open a public issue: [report it privately](https://github.com/VoidedKN0X/HomeCtrl-Linux/security/advisories/new). [SECURITY.md](SECURITY.md) says what counts, which versions get fixes and how releases are built and protected.
+
+## Not possible on Phosh
+
+There is no Android, so the companion app's Android-only parts don't exist here: no home-screen
+widgets, quick-settings tiles or Android Auto; no Wear OS; no NFC tags; no location tracking or zone
+enter/leave (postmarketOS phones have no shared location service HomeCtrl could rely on in the
+background), and no sensors Android has but Linux doesn't expose (steps, activity, next alarm, Do not
+disturb); notification commands meant for Android phones (`command_*`, `request_location_update`) are
+ignored. There is no web view: your dashboards are drawn natively, but **custom cards** (JavaScript
+add-ons to Home Assistant's web interface, such as Mushroom or button-card) other than the ones listed
+above (whose `card_mod` styles, editors and the Bambu Lab cards' printer photos, popups for
+changing filament and print history aren't there either; the printer is drawn instead) and **web content**
+(iframe and webpage cards, which open in the browser instead) aren't rendered, **maps** aren't drawn
+(their people and places are listed), dashboard **themes** and card-mod styles aren't applied, a few
+newer card types show as a list of their entities and newer tile features are left out (the details
+sheet has every control), and Home Assistant's settings pages and add-ons aren't shown (Settings, add-ons and custom panels
+open in the browser). The Map page lists people and places instead of drawing a map, Energy shows
+today's totals rather than Home Assistant's energy graphs, and dashboard editing stays in Home
+Assistant. The drawer and top bar follow Home Assistant's layout, but keep the Ctrl colours, the
+system fonts and rounder cards, so HomeCtrl still looks like a Ctrl app; there is no floating tab bar
+(Home Assistant has none). Assist
+takes typed sentences only: Phosh has no system speech recogniser. Camera streams use Home
+Assistant's MJPEG proxy, not WebRTC or HLS. Notifications can't be hidden from the lock screen by
+the app itself (use "Private notifications" with the app lock), and the window can't be hidden from
+screenshots or the app switcher.
+
+## Development
+
+Building from source and testing: [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## The Ctrl series
 
@@ -272,7 +305,7 @@ Native apps for self-hosted services and everyday tools, all with the same desig
 | WakeCtrl | Keep the screen awake, per app or while charging | [WakeCtrl](https://github.com/VoidedKN0X/WakeCtrl) | – |
 | WrtCtrl | Manage your OpenWrt router | [WrtCtrl](https://github.com/VoidedKN0X/WrtCtrl) | [WrtCtrl-Linux](https://github.com/VoidedKN0X/WrtCtrl-Linux) |
 
-## Licence
+## License
 
 GPL-3.0-only, like the other Ctrl apps. The bundled Material Design Icons (data/mdi.tsv) are
 Pictogrammers' work under the Apache License 2.0.
@@ -284,28 +317,3 @@ and behaviour they follow: the Bambu Lab cards by Greg Hesp and contributors
 Apache-2.0) and the vacuum map card by Piotr Machowski
 (PiotrMachowski/lovelace-xiaomi-vacuum-map-card, MIT), whose vacuum platform templates are bundled
 in data/vacuum-platforms.json (MIT, Copyright (c) 2021 Piotr Machowski).
-
-## Not possible on Phosh
-
-There is no Android, so the companion app's Android-only parts don't exist here: no home-screen
-widgets, quick-settings tiles or Android Auto; no Wear OS; no NFC tags; no location tracking or zone
-enter/leave (postmarketOS phones have no shared location service HomeCtrl could rely on in the
-background), and no sensors Android has but Linux doesn't expose (steps, activity, next alarm, Do not
-disturb); notification commands meant for Android phones (`command_*`, `request_location_update`) are
-ignored. There is no web view: your dashboards are drawn natively, but **custom cards** (JavaScript
-add-ons to Home Assistant's web interface, such as Mushroom or button-card) other than the ones listed
-above (whose `card_mod` styles, editors and the Bambu Lab cards' printer photos, popups for
-changing filament and print history aren't there either; the printer is drawn instead) and **web content**
-(iframe and webpage cards, which open in the browser instead) aren't rendered, **maps** aren't drawn
-(their people and places are listed), dashboard **themes** and card-mod styles aren't applied, a few
-newer card types show as a list of their entities and newer tile features are left out (the details
-sheet has every control), and Home Assistant's settings pages and add-ons aren't shown (Settings, add-ons and custom panels
-open in the browser). The Map page lists people and places instead of drawing a map, Energy shows
-today's totals rather than Home Assistant's energy graphs, and dashboard editing stays in Home
-Assistant. The drawer and top bar follow Home Assistant's layout, but keep the Ctrl colours, the
-system fonts and rounder cards, so HomeCtrl still looks like a Ctrl app; there is no floating tab bar
-(Home Assistant has none). Assist
-takes typed sentences only: Phosh has no system speech recogniser. Camera streams use Home
-Assistant's MJPEG proxy, not WebRTC or HLS. Notifications can't be hidden from the lock screen by
-the app itself (use "Private notifications" with the app lock), and the window can't be hidden from
-screenshots or the app switcher.
