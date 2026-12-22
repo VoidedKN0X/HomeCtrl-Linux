@@ -42,7 +42,7 @@
   <screenshots>
     <screenshot type="default">
       <image>https://raw.githubusercontent.com/VoidedKN0X/HomeCtrl-Linux/main/data/screenshots/1-overview.png</image>
-      <caption>Overview: summaries and areas</caption>
+      <caption>Your Home Assistant dashboards, as they are</caption>
     </screenshot>
     <screenshot>
       <image>https://raw.githubusercontent.com/VoidedKN0X/HomeCtrl-Linux/main/data/screenshots/2-light.png</image>
@@ -50,11 +50,7 @@
     </screenshot>
     <screenshot>
       <image>https://raw.githubusercontent.com/VoidedKN0X/HomeCtrl-Linux/main/data/screenshots/3-menu.png</image>
-      <caption>Dashboards, map, energy, history and more</caption>
-    </screenshot>
-    <screenshot>
-      <image>https://raw.githubusercontent.com/VoidedKN0X/HomeCtrl-Linux/main/data/screenshots/4-settings.png</image>
-      <caption>Settings</caption>
+      <caption>All of Home Assistant's settings</caption>
     </screenshot>
   </screenshots>
   <content_rating type="oars-1.1"/>

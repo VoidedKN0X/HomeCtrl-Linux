@@ -14,9 +14,9 @@ Assistant gets new features.
 ## Screenshots
 
 <p>
-  <img src="data/screenshots/1-overview.png" width="200" alt="Overview: summaries and areas">
+  <img src="data/screenshots/1-overview.png" width="200" alt="Your Home Assistant dashboards, as they are">
   <img src="data/screenshots/2-light.png" width="200" alt="Controlling a light">
-  <img src="data/screenshots/3-menu.png" width="200" alt="Dashboards, map, energy, history and more">
+  <img src="data/screenshots/3-menu.png" width="200" alt="All of Home Assistant's settings">
 </p>
 
 ## Features
