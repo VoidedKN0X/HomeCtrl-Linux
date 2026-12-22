@@ -55,6 +55,12 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.1.0" date="2026-12-22">
+      <description>
+        <p>HomeCtrl is rebuilt. It used to redraw a part of Home Assistant itself, so most custom cards, themes, the settings pages, add-ons, energy graphs and dashboard editing were missing. From this version it shows Home Assistant's own pages, straight from your server, inside the app: everything Home Assistant can do is there. Your servers, sign-in, app lock and settings are kept; you don't have to sign in again. Signing in now happens on Home Assistant's own page inside HomeCtrl instead of in the browser. Only your server's two addresses can fill the window or receive an access token; other websites open in your browser, and what your dashboards embed from elsewhere loads without your sign-in. Each server's pages keep their data in a private folder of their own that is deleted when you sign out. Both addresses of a server are tried at once at start, so away from home you no longer wait for the local one. When the window is out of sight the page closes its connection, so nothing runs in the background unless you turned notifications or sensors on. Downloads go to your Downloads folder; the camera and microphone are only offered when a page of your Home Assistant asks, and HomeCtrl asks you first. Gone: HomeCtrl's own by-area layout and favourites, the natively drawn dashboards and cards, the separate Assist screen and showing the last dashboards offline; Home Assistant's own pages take their place. Also fixed: a notification connection that was closed no longer reopens itself. HomeCtrl now needs the webkit2gtk-6.0 package (the apk package pulls it in).</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/HomeCtrl-Linux/releases/tag/v1.1.0</url>
+    </release>
     <release version="1.0.6" date="2026-12-16">
       <description>
         <p>Final review on a real phone: layout and text fixes (labels no longer cut off, in all four languages), lower idle CPU use where found, and screenshots for GNOME Software. Details in the commits.</p>
