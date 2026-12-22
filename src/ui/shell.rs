@@ -32,7 +32,7 @@ const FREEZE_AFTER_SECS: u32 = 15;
 enum State {
     Loading,
     Ready,
-    Failed { text: String, signed_out: bool },
+    Failed { text: String, signed_out: bool, address: Option<String> },
 }
 
 struct Shell {
@@ -45,6 +45,7 @@ struct Shell {
     failed_server: gtk::Label,
     retry: gtk::Button,
     sign_in: gtk::Button,
+    browser: gtk::Button,
     view: RefCell<Option<webkit6::WebView>>,
     session: RefCell<Option<webkit6::NetworkSession>>,
     server: RefCell<Option<String>>,
@@ -185,6 +186,7 @@ pub fn page(win: &Window) -> adw::NavigationPage {
     failed_server.set_halign(gtk::Align::Center);
     let retry = widgets::strong_button(t("Try again"));
     let sign_in = widgets::strong_button(t("Sign in again"));
+    let browser = widgets::secondary_button(t("Open in browser"));
     let more = widgets::secondary_button(t("Servers and settings"));
     failed.append(&icon);
     failed.append(&failed_title);
@@ -192,6 +194,7 @@ pub fn page(win: &Window) -> adw::NavigationPage {
     failed.append(&failed_server);
     failed.append(&retry);
     failed.append(&sign_in);
+    failed.append(&browser);
     failed.append(&more);
     let clamp = adw::Clamp::new();
     clamp.set_maximum_size(420);
@@ -209,6 +212,7 @@ pub fn page(win: &Window) -> adw::NavigationPage {
         failed_server,
         retry: retry.clone(),
         sign_in: sign_in.clone(),
+        browser: browser.clone(),
         view: RefCell::new(None),
         session: RefCell::new(None),
         server: RefCell::new(None),
@@ -234,6 +238,17 @@ pub fn page(win: &Window) -> adw::NavigationPage {
         old.destroy_view();
     }
     retry.connect_clicked(|_| reload());
+    // The address that failed, in the browser: to see what the server says there.
+    browser.connect_clicked(|_| {
+        let Some(s) = shell() else { return };
+        let address = match &*s.state.borrow() {
+            State::Failed { address: Some(a), .. } => a.lines().next().unwrap_or("").to_string(),
+            _ => return,
+        };
+        if web::origin(&address).is_some() {
+            s.open_outside(&address);
+        }
+    });
     {
         let w = win.clone();
         sign_in.connect_clicked(move |_| {
@@ -368,11 +383,14 @@ impl Shell {
         match &st {
             State::Loading => self.stack.set_visible_child_name("splash"),
             State::Ready => self.stack.set_visible_child_name("web"),
-            State::Failed { text, signed_out } => {
+            State::Failed { text, signed_out, address } => {
                 self.failed_title.set_label(if *signed_out { t("Signed out") } else { t("Can't reach Home Assistant") });
                 self.failed_text.set_label(text);
+                // Which address was asked: the server's name alone doesn't say whether it was the local or the remote one.
                 let name = self.server.borrow().clone().and_then(|id| servers::get(&id)).map(|s| s.title()).unwrap_or_default();
-                self.failed_server.set_label(&name);
+                let shown = address.clone().filter(|_| !signed_out);
+                self.browser.set_visible(shown.is_some());
+                self.failed_server.set_label(&shown.unwrap_or(name));
                 self.retry.set_visible(!signed_out);
                 self.sign_in.set_visible(*signed_out);
                 self.stack.set_visible_child_name("failed");
@@ -418,7 +436,7 @@ impl Shell {
         self.connected.set(false);
         self.set_state(State::Loading);
         if !srv.signed_in() {
-            self.set_state(State::Failed { text: ApiError::SignedOut.message(), signed_out: true });
+            self.set_state(State::Failed { text: ApiError::SignedOut.message(), signed_out: true, address: None });
             return;
         }
         if crate::data::lock::enabled() && !crate::data::lock::is_open() {
@@ -471,7 +489,7 @@ impl Shell {
                     if let Some(v) = me.view.borrow().as_ref() {
                         v.stop_loading();
                     }
-                    me.set_state(State::Failed { text: e.message(), signed_out: false });
+                    me.set_state(State::Failed { text: e.message(), signed_out: false, address: Some(urls.join("\n")) });
                 }
             }
         });
@@ -510,6 +528,18 @@ impl Shell {
         settings.set_enable_back_forward_navigation_gestures(false);
         settings.set_enable_smooth_scrolling(true);
         settings.set_hardware_acceleration_policy(webkit6::HardwareAccelerationPolicy::Always);
+        // Pages are never fetched ahead of time ("speculation rules", which a service in front of the
+        // server such as Cloudflare's Speed Brain adds to every page, and prefetch links): Home
+        // Assistant moves between its pages by itself, and Cloudflare answers 503 to such requests.
+        if let Some(features) = webkit6::Settings::all_features() {
+            for i in 0..features.length() {
+                if let Some(feature) = features.get(i)
+                    && feature.identifier().is_some_and(|id| web::AHEAD_OF_TIME_FEATURES.contains(&id.as_str()))
+                {
+                    settings.set_feature_enabled(&feature, false);
+                }
+            }
+        }
         if let Some(ua) = settings.user_agent() {
             settings.set_user_agent(Some(&format!("{ua} HomeCtrl/{}", env!("CARGO_PKG_VERSION"))));
         }
@@ -599,11 +629,23 @@ impl Shell {
                             return false;
                         }
                         let uri = r.request().and_then(|q| q.uri()).map(|u| u.to_string()).unwrap_or_default();
-                        if web::main(&uri, &me.origins.borrow()) == Main::Server {
-                            return false;
+                        if web::main(&uri, &me.origins.borrow()) != Main::Server {
+                            decision.ignore();
+                            return true;
                         }
-                        decision.ignore();
-                        true
+                        // The server (or a proxy in front of a Home Assistant that is down) answered the
+                        // page itself with an error: HomeCtrl's own page says so, with the status and the
+                        // address, after the server's other address was tried.
+                        let status = r.response().map(|x| x.status_code()).unwrap_or(0);
+                        let loading = me.view.borrow().as_ref().and_then(|v| v.uri()).map(|u| u.to_string()).unwrap_or_default();
+                        let ready = *me.state.borrow() == State::Ready;
+                        if web::page_failed(status, &uri, &loading, ready) {
+                            crate::debug(&format!("shell: the page itself failed with status {status}"));
+                            decision.ignore();
+                            me.retry_other_address(ApiError::Status(status as u16, None).message());
+                            return true;
+                        }
+                        false
                     }
                     _ => false,
                 }
@@ -654,7 +696,8 @@ impl Shell {
                     return true;
                 }
                 if web::origin(uri).is_some_and(|o| me.origins.borrow().contains(&o)) {
-                    me.set_state(State::Failed { text: if pin.is_some() { ApiError::PinMismatch.message() } else { ApiError::UntrustedCertificate.message() }, signed_out: false });
+                    let address = me.base.borrow().clone();
+                    me.set_state(State::Failed { text: if pin.is_some() { ApiError::PinMismatch.message() } else { ApiError::UntrustedCertificate.message() }, signed_out: false, address });
                 }
                 true
             });
@@ -799,7 +842,7 @@ impl Shell {
                         }
                     }
                     Some("disconnected") => self.connected.set(false),
-                    Some("auth-invalid") => self.set_state(State::Failed { text: ApiError::SignedOut.message(), signed_out: true }),
+                    Some("auth-invalid") => self.set_state(State::Failed { text: ApiError::SignedOut.message(), signed_out: true, address: None }),
                     _ => {}
                 },
                 "haptic" => crate::app::haptic(match payload.get("hapticType").and_then(Value::as_str) {
@@ -869,12 +912,13 @@ impl Shell {
                 Err(ApiError::Locked) => me.locked_auth.set(true),
                 Err(e @ (ApiError::SignedOut | ApiError::Unauthorized)) => {
                     me.run(&web::token_failed_js());
-                    me.set_state(State::Failed { text: e.message(), signed_out: true });
+                    me.set_state(State::Failed { text: e.message(), signed_out: true, address: None });
                 }
                 Err(e) => {
                     me.run(&web::token_failed_js());
                     if *me.state.borrow() == State::Loading {
-                        me.set_state(State::Failed { text: e.message(), signed_out: false });
+                        let address = me.base.borrow().clone();
+                        me.set_state(State::Failed { text: e.message(), signed_out: false, address });
                     }
                 }
             }
@@ -964,9 +1008,16 @@ impl Shell {
                 }
                 Some(_) => {
                     // The server answers HomeCtrl but the page didn't load: say what the web view said.
-                    me.set_state(State::Failed { text, signed_out: false });
+                    if let Some(v) = me.view.borrow().as_ref() {
+                        v.stop_loading();
+                    }
+                    let address = me.base.borrow().clone();
+                    me.set_state(State::Failed { text, signed_out: false, address });
                 }
-                None => me.set_state(State::Failed { text: t("Can't reach your Home Assistant server. Check the address and that you're on the right network.").to_string(), signed_out: false }),
+                None => {
+                    let address = me.base.borrow().clone();
+                    me.set_state(State::Failed { text: t("Can't reach your Home Assistant server. Check the address and that you're on the right network.").to_string(), signed_out: false, address });
+                }
             }
         });
     }

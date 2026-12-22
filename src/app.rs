@@ -41,7 +41,7 @@ pub fn start(app: &adw::Application) {
     crate::notify::start(app);
 }
 
-/// Testing hooks (test instances only): HOMECTRL_SEED="<address>|<long-lived token>" adds that
+/// Testing hooks (test instances only): HOMECTRL_SEED="<address>[,<remote address>]|<long-lived token>" adds that
 /// server when none is set up yet, so screens can be checked on a device without typing;
 /// HOMECTRL_SEED_BACKGROUND=1 then turns on every background feature for it (notifications,
 /// the event type "homectrl_test", this phone as a notify target, battery sensors).
@@ -73,7 +73,9 @@ fn seed_for_testing(app: &adw::Application) {
     }
     let mut f = seed.splitn(2, '|');
     let (Some(addr), Some(token)) = (f.next(), f.next()) else { return };
-    let s = servers::Server { id: uuid::Uuid::new_v4().to_string(), internal_url: addr.to_string(), auth: "token".into(), sensor_interval_min: 15, ..Default::default() };
+    // ("<local address>,<remote address>" seeds both.)
+    let (local, remote) = addr.split_once(',').unwrap_or((addr, ""));
+    let s = servers::Server { id: uuid::Uuid::new_v4().to_string(), internal_url: local.to_string(), external_url: remote.to_string(), auth: "token".into(), sensor_interval_min: 15, ..Default::default() };
     servers::save(&s);
     if let Err(e) = servers::set_tokens(&s.id, &servers::Tokens { access_token: token.to_string(), refresh_token: String::new(), expires_at: 0 }) {
         crate::debug(&format!("seed: tokens not kept: {e}"));

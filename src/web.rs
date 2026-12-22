@@ -63,6 +63,27 @@ pub fn main(u: &str, server: &[String]) -> Main {
     }
 }
 
+/// WebKit's features that fetch pages ahead of time; HomeCtrl turns them off.
+pub const AHEAD_OF_TIME_FEATURES: [&str; 3] = ["SpeculationRulesPrefetch", "LinkPrefetch", "LinkPrerender"];
+
+/// The same page: the part after "#" never reaches the server.
+pub fn same_document(a: &str, b: &str) -> bool {
+    let cut = |u: &str| u.split('#').next().unwrap_or("").to_string();
+    !a.is_empty() && cut(a) == cut(b)
+}
+
+/// Whether an answer with HTTP `status` to a request for `request` means the page itself failed,
+/// so HomeCtrl's own page takes its place. Only when the web view is loading exactly that page
+/// (`loading`): an error answer to anything else (a picture, a script, a frame, or a page the web
+/// view asks for ahead of time because the server, or a service in front of it such as
+/// Cloudflare's Speed Brain, told it to) never takes the page on screen away.
+/// A server error (5xx) always counts; "not allowed" and "not found" (4xx) only while HomeCtrl
+/// is still starting the page (`ready` false), so a missing file behind a link inside Home
+/// Assistant shows Home Assistant's own answer.
+pub fn page_failed(status: u32, request: &str, loading: &str, ready: bool) -> bool {
+    same_document(request, loading) && (status >= 500 || (!ready && status >= 400))
+}
+
 /// The address the sign-in page opens at.
 pub fn authorize_url(base: &str, state: &str) -> String {
     let enc = |s: &str| url::form_urlencoded::byte_serialize(s.as_bytes()).collect::<String>();
@@ -369,5 +390,35 @@ mod tests {
         assert!(!rules.contains('|'), "WebKit's filter patterns have no alternation");
         assert!(rules.contains(r"ha\\.example\\.com\\:8123"));
         assert!(!rules.contains("x\\\\.example"));
+    }
+
+    #[test]
+    fn only_the_page_itself_failing_shows_homectrls_page() {
+        let start = "https://ha.example.com/?external_auth=1";
+        // What Cloudflare's "Speed Brain" makes a web view do: touching a link to /energy fetches it
+        // ahead of time, and Cloudflare answers 503 to that. The page on screen is untouched.
+        assert!(!page_failed(503, "https://ha.example.com/energy", "https://ha.example.com/lovelace/0", true));
+        assert!(!page_failed(503, "https://ha.example.com/energy", start, false));
+        assert!(!page_failed(503, "https://ha.example.com/energy", "", true));
+        // The page itself: a proxy in front of a Home Assistant that is down.
+        assert!(page_failed(503, start, start, false));
+        assert!(page_failed(502, start, start, true));
+        assert!(page_failed(502, start, "https://ha.example.com/?external_auth=1#x", true));
+        // "Not allowed" or "not found" for the start page; later it is Home Assistant's own answer.
+        assert!(page_failed(403, start, start, false));
+        assert!(page_failed(404, start, start, false));
+        assert!(!page_failed(404, "https://ha.example.com/local/x.pdf", "https://ha.example.com/local/x.pdf", true));
+        assert!(!page_failed(200, start, start, false));
+        assert!(!same_document("https://ha.example.com/a?x=1", "https://ha.example.com/a"));
+    }
+
+    #[test]
+    fn only_the_servers_own_addresses_fill_the_page() {
+        let o = server();
+        for to in ["/energy", "/lovelace/1", "/config/devices/dashboard", "/history?entity_id=light.kitchen", "/profile/general", "/todo"] {
+            assert_eq!(main(&format!("https://ha.example.com{to}"), &o), Main::Server, "{to}");
+        }
+        assert_eq!(main("http://homeassistant.local:8123/energy", &o), Main::Server);
+        assert_eq!(main("http://ha.example.com:8123/energy", &o), Main::Outside);
     }
 }

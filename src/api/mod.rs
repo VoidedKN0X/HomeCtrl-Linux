@@ -307,6 +307,9 @@ impl Session {
         let body = bytes_at_most(r, 64 * 1024).await.unwrap_or_default();
         if code == 200 && String::from_utf8_lossy(&body).contains("\"type\"") {
             Ok((u, http, http_client(pin, None)))
+        } else if code >= 500 {
+            // A proxy in front of a Home Assistant that is down (or Home Assistant still starting): its status, plainly.
+            Err(ApiError::Status(code, None))
         } else {
             Err(ApiError::NotHomeAssistant)
         }
