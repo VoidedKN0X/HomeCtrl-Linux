@@ -32,25 +32,20 @@ fn build(win: &Window, col: &gtk::Box, id: &str) {
     let Some(s) = servers::get(id) else { return };
     // Status.
     let g = widgets::Group::new(Some(t("Connection")));
-    let conn = live::conn(id);
-    let how = match conn.as_ref().map(|c| c.status()) {
-        Some(live::Status::Connected) => {
-            if conn.as_ref().is_some_and(|c| c.session().on_local()) {
-                t("Connected through the local address")
-            } else {
-                t("Connected through the remote address")
-            }
-        }
-        Some(live::Status::SignedOut) => t("Signed out"),
-        Some(live::Status::Offline(_)) => t("Can't reach it right now"),
-        Some(live::Status::Locked) => t("Locked"),
-        Some(live::Status::Connecting) => t("Connecting"),
-        None => t("Not connected"),
+    let active = servers::active().is_some_and(|a| a.id == id);
+    let how = match crate::ui::shell::status() {
+        _ if !s.signed_in() => t("Signed out"),
+        _ if !active => t("Not connected"),
+        Some((_, _, _, true)) => t("Signed out"),
+        Some((_, _, true, _)) => t("Can't reach it right now"),
+        Some((true, true, _, _)) => t("Connected through the local address"),
+        Some((true, false, _, _)) => t("Connected through the remote address"),
+        _ => t("Connecting"),
     };
     let version = format!("Home Assistant {}", s.ha_version);
     g.add(&widgets::row(how, if s.ha_version.is_empty() { None } else { Some(&version) }, Some("network-server-symbolic")));
     g.add(&widgets::row(
-        if s.auth == "token" { t("Signed in with a long-lived access token") } else { t("Signed in through the browser") },
+        if s.auth == "token" { t("Signed in with a long-lived access token") } else { t("Signed in with your Home Assistant account") },
         if s.user_name.is_empty() { None } else { Some(&s.user_name) },
         Some("avatar-default-symbolic"),
     ));
@@ -263,7 +258,7 @@ fn edit_events(win: &Window, col: &gtk::Box, id: &str) {
 }
 
 /// Signs out of server `id` (the refresh token is revoked), and with `remove` removes it.
-fn sign_out(win: &Window, id: &str, remove: bool) {
+pub fn sign_out(win: &Window, id: &str, remove: bool) {
     let (w, id) = (win.clone(), id.to_string());
     rt::spawn_local(async move {
         let tokens = servers::tokens(&id).ok();

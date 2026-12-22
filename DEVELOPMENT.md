@@ -26,20 +26,19 @@ Testing: `HOMECTRL_TEST=1` runs a separate instance (its own app id `com.vknxwor
 settings folder and keyring items, no autostart entry unless `HOMECTRL_TEST_AUTOSTART=1`). With it:
 `HOMECTRL_SEED="<address>|<token>"` adds a server, `HOMECTRL_SEED_BACKGROUND=1` turns on every
 background feature for it, `HOMECTRL_THEME=light|dark|black` and `HOMECTRL_WALLPAPER=0` set the look,
-`HOMECTRL_TAB=home|logbook|history|energy|media|todo|calendar|search|assist` opens a page of the
-drawer, `HOMECTRL_DRAWER=1` opens the drawer, `HOMECTRL_SIZE=360x780` sets the window's size, `HOMECTRL_PAGE=you|settings|server|favourites|
-notifications|entity/<id>|camera/<id>|logbook/<id>|quick/<id>|assist/<question>|add-server|app-lock|
-dashboards|dashboard/<url_path>[/<view>]|dashboard/home/<view>|dashboard/#entities`
-opens a screen (several with commas; the same targets work with `homectrl --open <target>` and
-`homectrl://<target>`), `HOMECTRL_SCROLL=<px>` scrolls it, `HOMECTRL_DEBUG=1` logs (never secrets),
-`HOMECTRL_SHOT=<prefix>` renders the window to `<prefix>-0.png`, … (`HOMECTRL_SHOT_PAGES` screens scrolled, after
-`HOMECTRL_SHOT_AT` ms), lists anything wider than the window (and where the widgets of `HOMECTRL_SHOT_SIZES=<css class or type>,…` are) and quits (for checks on a PC, e.g. on GTK's
-broadway backend).
-Integration tests run against a local Home Assistant Core (`src/it.rs`); `it_dashboards` expects
-test dashboards `test-sections`, `test-masonry` and `admin-only` (made with `lovelace/config/save`),
-a YAML dashboard `yaml-test`, a sidebar order in the user's frontend data, and runs with
-`XDG_CONFIG_HOME` in /tmp. `scripts/mdi.py` builds `data/mdi.tsv`, the Material Design Icons
-bundled (Pictogrammers, Apache-2.0) from `@mdi/js` 7.4.47; a test checks that every icon name the code and data use is bundled.
+`HOMECTRL_SIZE=360x780` sets the window's size, `HOMECTRL_PAGE=you|settings|server|add-server|signin|
+app-lock|entity/<id>|dashboard/<url_path>[/<view>]|notifications|config` opens a screen or a page of
+Home Assistant (several with commas; the same targets work with `homectrl --open <target>` and
+`homectrl://<target>`), `HOMECTRL_DEBUG=1` logs (never secrets; the shell logs the kind of every message
+of Home Assistant's page and how long the first page took).
+
+The shell: `src/web.rs` holds the rules (which addresses are the server, the sign-in's callback, the
+external-auth and external-bus messages, where links open, the content filter) with their tests;
+`src/ui/shell.rs` is the WebKitGTK page (a `NetworkSession` per server under
+`~/.local/share/homectrl/web/<id>`, the `externalAppV2` object injected into the top frame of the
+server's pages only, with a per-view secret on every message); the sign-in page is in `src/ui/signin.rs`.
+Integration tests run against a local Home Assistant Core (`src/it.rs`, `HOMECTRL_IT_URL` and friends).
+The web view itself is checked on a phone against a Home Assistant Core with the demo integration.
 
 ### Long runs and large text (test builds)
 
@@ -49,7 +48,6 @@ threads and file descriptors over 10 minutes. `HOMECTRL_TEST_FONT=1.25` or `CTRL
 like the system's text size and prints `TEST overflow` lines for anything wider than the window.
 `CTRL_TEST_RELEASE=1` reports whether closed screens are freed (release.rs; `=0` keeps their handlers).
 `HOMECTRL_TEST_CLOSE=<secs>` closes the window after that long (to measure the app hidden or quitting).
-`HOMECTRL_TEST_FRAMES=12` scrolls the longest visible list for 4 s after 12 s and prints the frame times.
 Run these in a private headless phoc (WLR_BACKENDS=headless, temp HOME/XDG, private D-Bus, throwaway keyring).
 
 ## Releases

@@ -5,7 +5,6 @@
 //! is refused. Answers are size-limited, so a broken server can't fill the phone's memory.
 
 pub mod ha;
-pub mod oauth;
 pub mod tls;
 pub mod ws;
 
@@ -21,7 +20,6 @@ use crate::i18n::{f, t};
 
 pub const USER_AGENT: &str = concat!("HomeCtrl/", env!("CARGO_PKG_VERSION"), " (Linux)");
 pub const MAX_JSON_BYTES: usize = 48 * 1024 * 1024;
-pub const MAX_IMAGE_BYTES: usize = 24 * 1024 * 1024;
 
 #[derive(Debug, Clone)]
 pub enum ApiError {
@@ -44,6 +42,7 @@ pub enum ApiError {
     NoAddress,
     Message(String),
     /// An error result over the WebSocket API: its code ("config_not_found") and message.
+    #[allow(dead_code)]
     Ha(String, String),
 }
 
@@ -292,6 +291,36 @@ impl Session {
     }
 
     /// Finds the address that answers: the local one first (briefly), then the remote one.
+    /// Asks one address whether it is Home Assistant, waiting at most `wait` seconds.
+    async fn probe(server: &Server, raw: &str, wait: u64) -> Result<(url::Url, reqwest::Client, reqwest::Client), ApiError> {
+        let mut u = url::Url::parse(raw).map_err(|_| ApiError::NoAddress)?;
+        if !u.path().ends_with('/') {
+            let p = format!("{}/", u.path());
+            u.set_path(&p);
+        }
+        let pin = Self::pin_for(server, &u);
+        let http = http_client(pin.clone(), Some(30));
+        // /auth/providers needs no token (so no failed-login warning in Home Assistant's log) and
+        // only Home Assistant answers it like this.
+        let r = http.get(u.join("auth/providers").expect("url")).timeout(Duration::from_secs(wait)).send().await.map_err(|e| ApiError::from_reqwest(&e))?;
+        let code = r.status().as_u16();
+        let body = bytes_at_most(r, 64 * 1024).await.unwrap_or_default();
+        if code == 200 && String::from_utf8_lossy(&body).contains("\"type\"") {
+            Ok((u, http, http_client(pin, None)))
+        } else {
+            Err(ApiError::NotHomeAssistant)
+        }
+    }
+
+    fn use_base(&self, b: (url::Url, reqwest::Client, reqwest::Client)) -> url::Url {
+        let u = b.0.clone();
+        if let Ok(mut s) = self.state.lock() {
+            s.base = Some(b);
+        }
+        u
+    }
+
+    /// Finds the address that answers: the local one first (briefly), then the remote one.
     pub async fn connect(&self) -> Result<url::Url, ApiError> {
         if let Some(b) = self.current_base() {
             return Ok(b);
@@ -304,37 +333,58 @@ impl Session {
         let mut last = ApiError::NoAddress;
         let n = urls.len();
         for (i, raw) in urls.into_iter().enumerate() {
-            let Ok(mut u) = url::Url::parse(&raw) else { continue };
-            if !u.path().ends_with('/') {
-                let p = format!("{}/", u.path());
-                u.set_path(&p);
-            }
-            let pin = Self::pin_for(&server, &u);
-            let http = http_client(pin.clone(), Some(30));
             // The local address gets a short time to answer when there's another one.
-            let wait = if i + 1 < n { 4 } else { 15 };
-            // /auth/providers needs no token (so no failed-login warning in Home Assistant's log) and
-            // only Home Assistant answers it like this.
-            let probe = http.get(u.join("auth/providers").expect("url")).timeout(Duration::from_secs(wait)).send().await;
-            match probe {
-                Ok(r) => {
-                    let code = r.status().as_u16();
-                    let body = bytes_at_most(r, 64 * 1024).await.unwrap_or_default();
-                    let text = String::from_utf8_lossy(&body);
-                    if code == 200 && text.contains("\"type\"") {
-                        let long = http_client(pin, None);
-                        if let Ok(mut s) = self.state.lock() {
-                            s.base = Some((u.clone(), http, long));
-                        }
-                        crate::debug(&format!("api: using {}", if i == 0 && !server.internal_url.is_empty() { "local address" } else { "remote address" }));
-                        return Ok(u);
-                    }
-                    last = ApiError::NotHomeAssistant;
+            match Self::probe(&server, &raw, if i + 1 < n { 4 } else { 15 }).await {
+                Ok(b) => {
+                    crate::debug(&format!("api: using {}", if i == 0 && !server.internal_url.is_empty() { "local address" } else { "remote address" }));
+                    return Ok(self.use_base(b));
                 }
-                Err(e) => last = ApiError::from_reqwest(&e),
+                Err(e) => last = e,
             }
         }
         Err(last)
+    }
+
+    /// The same choice, for a screen someone is waiting for: both addresses are asked at once.
+    /// The local one wins when it answers within a moment; away from home the remote one is used
+    /// without first waiting out the local one.
+    pub async fn connect_quickly(&self) -> Result<url::Url, ApiError> {
+        if let Some(b) = self.current_base() {
+            return Ok(b);
+        }
+        let server = self.server();
+        let urls = server.urls();
+        match urls.len() {
+            0 => return Err(ApiError::NoAddress),
+            1 => return Ok(self.use_base(Self::probe(&server, &urls[0], 15).await?)),
+            _ => {}
+        }
+        let local = Self::probe(&server, &urls[0], 6);
+        let remote = Self::probe(&server, &urls[1], 15);
+        tokio::pin!(local);
+        tokio::pin!(remote);
+        // The local address's head start.
+        if let Ok(Ok(b)) = tokio::time::timeout(Duration::from_millis(1200), &mut local).await {
+            return Ok(self.use_base(b));
+        }
+        let mut local_done = false;
+        let mut remote_err = None;
+        loop {
+            tokio::select! {
+                l = &mut local, if !local_done => match l {
+                    Ok(b) => return Ok(self.use_base(b)),
+                    Err(_) => local_done = true,
+                },
+                r = &mut remote, if remote_err.is_none() => match r {
+                    Ok(b) => return Ok(self.use_base(b)),
+                    Err(e) => remote_err = Some(e),
+                },
+                else => return Err(remote_err.unwrap_or(ApiError::Network)),
+            }
+            if local_done && remote_err.is_some() {
+                return Err(remote_err.unwrap_or(ApiError::Network));
+            }
+        }
     }
 
     fn clients(&self) -> Option<(url::Url, reqwest::Client, reqwest::Client)> {
@@ -363,6 +413,18 @@ impl Session {
             return Ok(t.access_token);
         }
         self.refresh().await
+    }
+
+    /// A valid access token and the seconds it stays valid, for Home Assistant's own pages in the
+    /// web view (`force`: a fresh one). A long-lived token is handed over as valid for a day at a
+    /// time: the page asks again.
+    pub async fn token_for_page(&self, force: bool) -> Result<(String, i64), ApiError> {
+        if force {
+            self.token_refused();
+        }
+        let access = self.token().await?;
+        let exp = self.cached_tokens()?.expires_at;
+        Ok((access, if exp == 0 { 86_400 } else { (exp - now_secs()).max(60) }))
     }
 
     /// Gets a new access token with the refresh token.
@@ -477,20 +539,6 @@ impl Session {
             return Ok(Value::Null);
         }
         serde_json::from_slice(&b).map_err(|_| ApiError::NotHomeAssistant)
-    }
-
-    pub async fn get_bytes(&self, path: &str) -> Result<Vec<u8>, ApiError> {
-        let r = self.send(reqwest::Method::GET, path, None, false).await?;
-        Self::checked(r, MAX_IMAGE_BYTES).await
-    }
-
-    /// A response to read as a stream (camera streams).
-    pub async fn stream(&self, path: &str) -> Result<reqwest::Response, ApiError> {
-        let r = self.send(reqwest::Method::GET, path, None, true).await?;
-        if !r.status().is_success() {
-            return Err(ApiError::Status(r.status().as_u16(), None));
-        }
-        Ok(r)
     }
 
     /// POST without the token, to a full address (the mobile app webhook).

@@ -4,19 +4,19 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-only</project_license>
   <name>HomeCtrl</name>
-  <summary>Control your Home Assistant home</summary>
+  <summary>Your whole Home Assistant in a native app</summary>
   <developer id="com.vknxworks">
     <name>VKNXWorks</name>
   </developer>
   <description>
-    <p>HomeCtrl is a native Home Assistant app in which every screen is native, without a web view. It shows your Home Assistant dashboards or its own layout, live.</p>
-    <p>Written natively in Rust with GTK 4 and libadwaita for postmarketOS and other Linux phones with Phosh: no Android runtime, no emulation, no web view.</p>
+    <p>HomeCtrl shows your Home Assistant exactly as it is: every dashboard and card, settings, add-ons and automations, inside an app with an encrypted sign-in, an app lock and Home Assistant's notifications.</p>
+    <p>Home Assistant's own pages come straight from your server and are shown in a locked-down web view (WebKitGTK) inside a native shell written in Rust with GTK 4 and libadwaita, for postmarketOS and other Linux phones with Phosh.</p>
     <ul>
-      <li>Your Home Assistant dashboards, or HomeCtrl's own layout</li>
-      <li>Live states and controls for every entity</li>
-      <li>History, energy, media and to-do lists</li>
-      <li>Search, favourites and Assist</li>
-      <li>Notifications, also in the background</li>
+      <li>All of Home Assistant: dashboards with every card, cameras, Energy, Assist and all of Settings</li>
+      <li>Sign in once on Home Assistant's own page; the sign-in is kept in the keyring</li>
+      <li>Several servers, each with a local and a remote address</li>
+      <li>Only your server can fill the window or get your sign-in; other websites open in the browser</li>
+      <li>Notifications and battery sensors, also in the background</li>
       <li>App lock, in English, Dutch, French and German</li>
     </ul>
   </description>

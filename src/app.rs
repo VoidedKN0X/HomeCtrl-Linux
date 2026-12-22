@@ -87,9 +87,7 @@ pub fn on_locked() {
     if servers::any_sealed() {
         crate::live::restart_all();
     }
-    if let Some(w) = crate::ui::window::Window::current() {
-        w.use_active();
-    }
+    crate::ui::shell::set_away(true);
     let _ = std::fs::remove_dir_all(prefs::cache_dir());
 }
 
@@ -97,6 +95,7 @@ pub fn on_unlocked() {
     crate::api::forget_sessions();
     crate::live::restart_all();
     crate::notify::apply();
+    crate::ui::shell::on_unlocked();
     if let Some(w) = crate::ui::window::Window::current() {
         w.use_active();
     }
@@ -105,7 +104,7 @@ pub fn on_unlocked() {
 /// After a server is removed: its connection, notifications and pictures go.
 pub fn forget_server_data(id: &str) {
     crate::live::forget(id);
-    crate::lovelace::forget(id);
+    crate::ui::shell::forget(id);
     crate::notify::forget_server(id);
     crate::api::forget_sessions();
     let _ = std::fs::remove_dir_all(prefs::cache_dir());

@@ -3,12 +3,9 @@
 //! add, set up), and the way to Settings and Home Assistant's notifications.
 
 use adw::prelude::*;
-use serde_json::json;
 
 use crate::data::servers;
 use crate::i18n::{f, t};
-use crate::live::{self, Change, Status};
-use crate::rt;
 use crate::ui::widgets;
 use crate::ui::window::Window;
 
@@ -35,50 +32,29 @@ pub fn open(win: &Window) {
         let (who, srv, state_slot) = (who.clone(), srv.clone(), state_slot.clone());
         move || {
             let s = servers::active();
-            let c = live::active();
             who.set_label(&s.as_ref().map(|s| if s.user_name.is_empty() { s.title() } else { s.user_name.clone() }).unwrap_or_default());
             let mut parts = vec![];
             if let Some(s) = &s {
                 parts.push(s.title());
-            }
-            if let Some(c) = &c
-                && !c.ha_version.borrow().is_empty() {
-                    parts.push(format!("Home Assistant {}", c.ha_version.borrow()));
+                if !s.ha_version.is_empty() {
+                    parts.push(format!("Home Assistant {}", s.ha_version));
                 }
+            }
             srv.set_label(&parts.join(" · "));
             widgets::clear(&state_slot);
-            let (txt, kind) = match c.as_ref().map(|c| c.status()) {
-                Some(Status::Connected) => (if c.as_ref().is_some_and(|c| c.session().on_local()) { t("Connected at home") } else { t("Connected remotely") }, "on"),
-                Some(Status::Offline(_)) => (t("Offline"), "warning"),
-                Some(Status::SignedOut) => (t("Signed out"), "error"),
-                Some(Status::Locked) => (t("Locked"), ""),
+            let signed_in = s.as_ref().is_some_and(|s| s.signed_in());
+            let (txt, kind) = match crate::ui::shell::status() {
+                _ if !signed_in => (t("Signed out"), "error"),
+                Some((_, _, _, true)) => (t("Signed out"), "error"),
+                Some((_, _, true, _)) => (t("Offline"), "warning"),
+                Some((true, local, _, _)) => (if local { t("Connected at home") } else { t("Connected remotely") }, "on"),
                 _ => (t("Connecting"), ""),
             };
             state_slot.append(&widgets::status(txt, kind));
         }
     };
     fill();
-    {
-        let fill = fill.clone();
-        live::watch(&card, "", move |c| {
-            if let Change::Status = c {
-                fill();
-            }
-        });
-    }
-    // Who is signed in (also kept for next time).
-    if let Some(c) = live::active() {
-        let (fill, id) = (fill.clone(), c.server_id.clone());
-        rt::spawn_local(async move {
-            if let Ok(u) = c.call(json!({"type": "auth/current_user"})).await {
-                let name = u["name"].as_str().unwrap_or("").to_string();
-                if !name.is_empty() && servers::get(&id).is_some_and(|s| s.user_name != name) {
-                    servers::update(&id, |s| s.user_name = name);
-                }
-                fill();
-            }
-        });
-    }
+    servers::watch(&card, fill.clone());
     // Servers.
     let g = widgets::Group::new(Some(t("Servers"))).with_footer(t("Tap a server to switch to it. Its settings hold its addresses, notifications and sign-in."));
     col.append(&g.root);
@@ -117,13 +93,17 @@ pub fn open(win: &Window) {
     servers::watch(&g.root, fill_servers);
     // More.
     let more = widgets::Group::new(None);
-    {
+    if servers::active().is_some_and(|s| s.signed_in()) {
         let w = win.clone();
-        more.add(&widgets::nav_row(t("Notifications"), Some(t("Home Assistant's notifications")), Some("preferences-system-notifications-symbolic"), move || crate::ui::notifications::open(&w, None)));
-    }
-    {
+        more.add(&widgets::nav_row(t("Home Assistant settings"), Some(t("Devices, automations, add-ons, users and everything else")), Some("network-server-symbolic"), move || {
+            w.nav().pop_to_tag("home");
+            crate::ui::shell::open(crate::web::Target::Path("/config".into()));
+        }));
         let w = win.clone();
-        more.add(&widgets::nav_row(t("Favourites"), Some(t("What the Home tab shows first, in your order")), Some("starred-symbolic"), move || crate::ui::favourites::open(&w)));
+        more.add(&widgets::button_row(t("Reload"), Some(t("Loads Home Assistant's page again")), Some("view-refresh-symbolic"), move || {
+            w.nav().pop_to_tag("home");
+            crate::ui::shell::reload();
+        }));
     }
     {
         let w = win.clone();

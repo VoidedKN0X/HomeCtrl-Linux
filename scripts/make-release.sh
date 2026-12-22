@@ -13,7 +13,7 @@ cat > "$R/install.sh" <<'INST'
 #!/bin/sh
 # Installs HomeCtrl for the current user (no root). Run on the phone:  sh install.sh
 # Needs: gtk4.0 libadwaita gnome-keyring (and upower for the battery sensors, fprintd for fingerprint unlock)
-#   sudo apk add gtk4.0 libadwaita gnome-keyring
+#   sudo apk add gtk4.0 libadwaita gnome-keyring webkit2gtk-6.0
 set -eu
 cd "$(dirname "$0")"
 mkdir -p ~/.local/bin ~/.local/share/applications ~/.local/share/icons/hicolor/256x256/apps

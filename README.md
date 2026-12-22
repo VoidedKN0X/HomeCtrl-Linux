@@ -2,9 +2,14 @@
 
 [![Tests](https://github.com/VoidedKN0X/HomeCtrl-Linux/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/VoidedKN0X/HomeCtrl-Linux/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/VoidedKN0X/HomeCtrl-Linux?label=release)](https://github.com/VoidedKN0X/HomeCtrl-Linux/releases/latest) [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
-A native [Home Assistant](https://www.home-assistant.io) app for Linux phones (postmarketOS, Alpine,
-Phosh), in Rust with GTK4 and libadwaita. Part of the Ctrl series by VKNXWorks, with the series'
-"Ctrl Tonal" look in HomeCtrl's own cyan. No web view: every screen is native.
+Your whole [Home Assistant](https://www.home-assistant.io) in a native app for Linux phones (postmarketOS,
+Alpine, Phosh): every dashboard and card, settings, add-ons and automations, with a sign-in kept in the
+keyring, an app lock and Home Assistant's notifications. Part of the Ctrl series by VKNXWorks.
+
+Since 1.1 HomeCtrl no longer redraws a part of Home Assistant itself: it shows Home Assistant's own pages,
+straight from your server, in a locked-down web view (WebKitGTK) inside a native shell written in Rust with
+GTK4 and libadwaita. That is how everything Home Assistant can do is there, and stays there when Home
+Assistant gets new features.
 
 ## Screenshots
 
@@ -16,157 +21,46 @@ Phosh), in Rust with GTK4 and libadwaita. Part of the Ctrl series by VKNXWorks, 
 
 ## Features
 
-- **Sign in** to one or several Home Assistant servers:
-  - a **local and a remote address** per server; the local one is tried first and the remote one is
-    used when it can't be reached (also after you leave home: the address is looked for again)
-  - **through the browser** on Home Assistant's own login page (also with two-factor codes): HomeCtrl
-    waits on 127.0.0.1 for the browser to come back with the sign-in, so no website of its own and no
-    internet connection are needed; access tokens are refreshed automatically
-  - or with a **long-lived access token**
-  - **self-signed certificates** are only trusted after you confirm their SHA-256 fingerprint, and
-    only for that server; a changed certificate is refused
-  - tokens, refresh tokens and the mobile app registration are **sealed** with a key kept in the
-    keyring (gnome-keyring), or with the app lock's PIN
-- **Live**: every state as it changes over Home Assistant's WebSocket API (subscribe_entities), with
-  areas, devices and the entity registry; reconnects by itself with a growing pause, and a banner
-  when it can't
-- **Home Assistant's layout**, as its companion app shows it, in the Ctrl look:
-  - a **navigation drawer** (the ☰ at the top left, or a swipe from the left edge) with Home
-    Assistant's sidebar for you: your dashboards with their icons, in the **order and with the hidden
-    pages** you set in Home Assistant (its sidebar settings), then Energy, Map, Activity, History,
-    Media, To-do lists and Calendar, and at the bottom **Settings** (HomeCtrl's own and the server;
-    with Home Assistant's count of updates and repairs), **Notifications** (with their count) and
-    **you**; pages HomeCtrl doesn't draw (add-ons, custom panels) open in the browser
-  - Home Assistant's **top bar** on every page: the ☰ (with a dot when something waits), the
-    dashboard's **view tabs** (the view's icon when it has one, else its title; the dashboard's
-    title when there is one view), and the **⋮ menu** with Search Home Assistant, Assist, Refresh
-    (YAML dashboards) and All entities; **subviews** get a back arrow
-- **Your Home Assistant dashboards**, drawn natively:
-  - every dashboard you can see (storage and YAML), the one Home Assistant opens first at the start
-    (or the **start dashboard** of your choice in Settings)
-  - **Home Assistant's Overview** when you haven't made your own (the "home" dashboard since
-    2025.12, generated as its frontend does): a welcome, the entities you use most, the
-    **summaries** (lights on, climate, security, media playing, maintenance, weather, energy; repairs
-    and updates for admins), your **floors and areas** (each area opening its own page with its
-    lights, climate, security, media players, scenes, devices and automations), and the Devices,
-    Lights, Climate, Security, Maintenance and Media players pages; servers with the old Overview
-    get its generated dashboard (by area, then by device)
-  - **sections** views laid out like Home Assistant's on a phone: one column 8 px from the edges,
-    24 px between sections, the **12-column grid** with rows of 56 px 8 px apart (two tiles side by
-    side; `grid_options` columns and rows, and each card's own default and smallest size, as Home
-    Assistant sizes them), the **badges** centred on top, the view's header card; **masonry**,
-    **panel** and **sidebar** views as one column of cards 8 px apart; visibility rules of views,
-    sections, cards and badges (state, numeric state, screen, user, time, and/or/not)
-  - cards with Home Assistant's insides: **tile** (icon in a rounded square, name and state, with
-    brightness, cover buttons and position, target temperature, HVAC and preset modes, fan speed,
-    toggle and volume features; vertical tiles), **entities** (title, rows with the state on the
-    right or a switch, section, divider, button, attribute, weblink, text, buttons and conditional
-    rows, the header toggle), **button** (the big icon centred), **glance**, **heading** (title and
-    subtitle styles, with entity and button badges), **entity**, **sensor** (with its graph),
-    **gauge** (its arc with the value inside), **history graph**, **statistics graph**,
-    **thermostat** (the **circular dial** with − and +, one target or low and high, dragged along the
-    arc), **humidifier**, **light**, **media control**, **weather forecast**, **alarm panel** (with
-    its code), **area** (picture and compact styles), **picture**, **picture entity**, **picture
-    glance**, **markdown** (with templates, rendered and followed live by Home Assistant),
-    **logbook**, **to-do list**, **calendar**, the Overview's **summary** cards, **grid**,
-    **vertical and horizontal stack**, **conditional**, **entity filter**, and **web pages** (iframe,
-    webpage) with a button to open them in the browser
-  - Home Assistant's **icons** (its icon for each kind of entity and state, from the server, drawn
-    with the Material Design Icons it uses) and **state colours**, names from the card or the entity,
-    and taps as configured: tap, hold and double tap with toggle, more info, perform action,
-    navigate (also to Home Assistant's other pages), open a link, Assist, none, and confirmations
-  - **custom cards** HomeCtrl draws itself, with their options, defaults and taps (also inside
-    stacks, grids and sections):
-    - the **Bambu Lab cards** of ha-bambulab (`ha-bambulab-print_status-card` in its graphic,
-      simple and minimal styles: the printer with progress, time left, end time, nozzle, bed and
-      chamber temperatures, fans, the light, the door, humidity, the stage and the print's cover
-      image laid over it; `print_control-card` with the speed, pause, resume and stop (asking
-      first) and skip objects; `ams-card`, `ams-graphic-card` and `ams-gauge-card` with every
-      tray's colour, type or name, remaining filament, the active tray, humidity and temperature;
-      `spool-card`, `error-card` with the HMS and print errors, `skip_objects-card` and
-      `filament-inventory-card`), finding the printer's and AMS's entities by device like the cards
-    - the **Chromecast with Google TV remote** (`ccwgtv-remote-card`): the remote's d-pad, back,
-      Assistant, home, mute, YouTube, Netflix, power, input and volume buttons, at its `scale`,
-      calling the services you mapped to them
-    - the **universal / Android TV remote** (`android-tv-card`, `universal-remote-card`): `rows`
-      and columns of buttons, d-pad, circle pad, touchpad (swipe and tap), volume slider and
-      buttons, number pads and app shortcuts, for the card's platforms (Android TV by default),
-      with `custom_actions`, `remote_id`, `media_player_id`, `keyboard_id`, typing and search on
-      the TV, hold to repeat and haptic feedback
-    - the **vacuum map card** (`xiaomi-vacuum-map-card`, with the templates of its vacuum
-      platforms, Tasshack's Dreame integration included): the map camera's picture, kept fresh,
-      with its calibration; rooms tapped on the map (also from a Dreame map's rooms), zones drawn
-      with a finger, a point to go to or clean, predefined zones, points and paths; repeats and the
-      run button calling the platform's service; the start, pause, stop, return, locate, fan speed
-      and the platform's menus (water volume, mop humidity, cleaning mode), and the status,
-      battery and attribute tiles
-  - other cards HomeCtrl can't draw (other custom cards, maps) become a tidy card with the entities
-    they use
-  - **live**: states as they change, and a dashboard changed in Home Assistant is fetched again; the
-    last dashboards are kept per server, so they show at once, also offline
-- **History**: graphs of the entities you pick, from an hour to 7 days
-- **Energy**: today's grid use and return, solar, battery, gas and water, and your devices' use,
-  from Home Assistant's energy settings
-- **Media**: Home Assistant's media sources, folder by folder, played on the player you pick
-- **To-do lists** and **Calendar** pages; **Map** lists people and places (and opens the map in
-  the browser)
-- **HomeCtrl's own layout** ("All entities", in the ⋮ menu; the whole of Home with "Use my Home
-  Assistant dashboards" off): a hero with the lights that are on, open covers and locks, the weather and the
-  connection; chips for **All**, **Favourites** and every **area**; tiles by area (by device inside an
-area, like Home Assistant's generated dashboard) and by kind; hidden, configuration and diagnostic
-entities left out as in Home Assistant, unless "Show hidden and diagnostic entities" is on.
-  A tap on a tile's icon does the quick thing (toggle, open or close, lock or unlock, run, press,
-  play or pause); a tap on the tile opens its details. Cameras, weather and media players get wide
-  cards (live picture, temperature and forecast, artwork and playback)
-- **Details** for every entity, as a bottom sheet laid out like Home Assistant's: close, the area
-  and device above the name, the history button and a menu (favourite, activity); then the state in
-  big letters and when it changed, and the **big control**: the tall **brightness slider** of a light
-  (with its power, colour and colour temperature buttons and favourite colours), the tall **switch**,
-  a fan's speed, a cover's or valve's position, the **circular thermostat** (with mode, preset, fan
-  mode and swing buttons); sensors and the like get their state, history and activity; the
-  **attributes** fold out at the bottom. Every control of each kind:
-  - lights: on/off, brightness, colour temperature, colour (hue slider and swatches), effects
-  - switches, input booleans, sirens: on/off
-  - covers and valves: open, stop, close, position, tilt
-  - climate: target temperature (or low and high), mode, fan mode, preset, swing; water heaters and
-    humidifiers likewise
-  - media players: artwork, title, previous/play/pause/next, volume and mute, source, sound mode, power
-  - fans: on/off, speed, oscillation, preset
-  - locks: lock, unlock and open, **asking first** before unlocking or opening
-  - alarm panels: arm home/away/night/vacation/custom bypass, disarm and trigger, with the code
-  - vacuums and lawn mowers: start, pause, stop, dock, locate, fan speed
-  - scenes (activate), scripts (run, stop), automations (on/off, run actions), buttons and input
-    buttons (press), counters (+, −, reset), timers (start, pause, cancel, finish), updates (install)
-  - helpers: input numbers and numbers (slider or box), input selects and selects, input texts and
-    texts, input date/time
-  - cameras: a picture every few seconds, and full screen with the **live MJPEG stream** through
-    Home Assistant
-  - weather: humidity, pressure, wind, visibility and the forecast (daily, twice daily or hourly)
-  - **history graph** for every entity (a line for numbers, a timeline for states; 6 h, 24 h, 7 days),
-    **all attributes**, and its **logbook**
-  - a **star** to add it to your favourites
-- **Search Home Assistant** (the ⋮ menu): every entity, searchable by name, id or area, filtered by
-  kind; things that toggle have a switch right in the list
-- **Favourites**: add from a searchable list, reorder, remove; they come first on Home
-- **Assist**: talk to Home Assistant in sentences (its conversation API), with the agent of your choice
-  and suggestions to start with
-- **Activity** (Home Assistant's logbook): what happened, by day, for the last hour up to 7 days; for one entity from its details
-- **Notifications** (Home Assistant's persistent notifications): read and dismiss, with a count in the drawer
-- **In the background**, opt-in per server (HomeCtrl then keeps running with the window closed and
-  starts at login, with `--background` and an XDG autostart entry):
-  - Home Assistant's **notifications** as phone notifications, dismissed from the notification too
-  - **events** of the types you choose as notifications
-  - **this phone as a notify target**: registered as a mobile app device, so
-    `notify.mobile_app_<name>` reaches it through the WebSocket push channel (with actions as
-    buttons, which fire `mobile_app_notification_action`, `clear_notification` and tags)
-  - **battery sensors** (level, state, charging, temperature from UPower) reported through the
-    mobile app webhook, every few minutes and when they change
-- **App lock** with a PIN (PBKDF2, at least 6 digits, a growing wait after wrong tries) and optional
-  **fingerprint** (fprintd), locking as soon as you leave or after a while; with private notifications
-- **Theme**: System, Light, Dark or Pure black; colour from the phone's accent
-- **English, Dutch, French and German**, following the phone's language
-- **Desktop actions** (long-press in the app grid): Assist, Search entities, Favourites, Notifications;
-  and `homectrl://` links (`homectrl://entity/light.kitchen`), which HomeCtrl can be the default for
+- **All of Home Assistant:** your dashboards with every card (also custom cards from HACS such as Mushroom,
+  button-card or the Bambu Lab cards, `card_mod` styles and themes), the details of every entity, cameras
+  with their live streams, Energy with its graphs, the Map, Activity, History, Media, To-do lists,
+  Calendar, Assist, and all of Settings: devices, automations, scripts, add-ons, backups, users, developer
+  tools. Editing dashboards works too.
+- **Feels like an app, not a browser:** no address bar, no login page after the first sign-in, a start
+  screen in the colour of your Home Assistant theme instead of a white flash, haptics where Home Assistant
+  asks for them, and the page stays loaded while HomeCtrl is locked or in the background.
+- **Sign in once**, on Home Assistant's own sign-in page inside HomeCtrl (password, two-factor codes), or
+  with a **long-lived access token**. HomeCtrl keeps the sign-in in the keyring (sealed with the app
+  lock's PIN when that is on), refreshes it by itself and hands Home Assistant's pages a short-lived access
+  token when they ask. The pages never store your sign-in.
+- **Several servers**, each with a **local and a remote address**: both are tried when HomeCtrl starts,
+  the local one wins when it answers, and HomeCtrl moves to the other one when one stops answering. Every
+  server has its own separate storage for its pages.
+- **Self-signed certificates** are trusted only after you confirm their SHA-256 fingerprint, and only for
+  that server; a changed certificate is refused, also inside the web view.
+- **Locked down:** only your server's two addresses can fill the window, talk to HomeCtrl or get your
+  sign-in. Links to other websites open in your browser. What your own dashboards embed from elsewhere (a
+  picture, a web page card, a custom card's files) loads without your sign-in and without access to
+  HomeCtrl. Plain `http://` only loads from addresses on your own network; tracking prevention is on and
+  other sites' frames get no cookies.
+- **Files:** downloads from Home Assistant (backups, logs, snapshots) are saved in your Downloads folder;
+  uploads use the system's file chooser. The camera and the microphone are only offered when a page of your
+  Home Assistant asks for them, and HomeCtrl asks you first, each time.
+- **In the background**, opt-in per server: Home Assistant's notifications as phone notifications, events of
+  the types you choose, this phone as a notify target (`notify.mobile_app_<name>`, over Home Assistant's
+  WebSocket push channel, with action buttons) and battery sensors.
+- **Easy on the battery:** when HomeCtrl is out of sight, Home Assistant's page closes its connection a few
+  seconds later; nothing runs until you come back, unless you turned notifications or sensors on for a
+  server.
+- **Desktop actions** (long-press the icon): Notifications, Home Assistant's settings; and `homectrl://`
+  links (`homectrl://entity/light.kitchen`, `homectrl://dashboard/lovelace/1`).
+- **App lock** with a PIN and optional fingerprint, private notifications, settings backup, and English,
+  Dutch, French and German for HomeCtrl's own screens (Home Assistant's pages use the language of your
+  Home Assistant profile).
+
+HomeCtrl's own screens (servers, notifications, app lock, backup) are behind **Settings › Companion app** in
+Home Assistant's pages and behind a long-press on HomeCtrl's icon. When Home Assistant can't be reached,
+HomeCtrl's own page says why and has a button to them.
 
 ## A safer sign-in
 
@@ -191,9 +85,9 @@ It installs in `/usr` with everything it needs, and updates with the rest of the
 On the phone (postmarketOS / Alpine edge, aarch64):
 
 ```sh
-sudo apk add gtk4.0 libadwaita gnome-keyring
-tar -xzf HomeCtrl-Linux-1.0.0-aarch64-alpine.tar.gz
-cd HomeCtrl-Linux-1.0.0-aarch64-alpine && sh install.sh
+sudo apk add gtk4.0 libadwaita gnome-keyring webkit2gtk-6.0
+tar -xzf HomeCtrl-Linux-<version>-aarch64-alpine.tar.gz
+cd HomeCtrl-Linux-<version>-aarch64-alpine && sh install.sh
 ```
 
 UPower (battery sensors) and fprintd (fingerprint unlock) are used when they're there.
@@ -211,34 +105,38 @@ the release notes, and check where it was built with the [GitHub CLI](https://cl
 
 ## Privacy
 
-HomeCtrl has no server of its own and no analytics. It only talks to the servers and services you set up or that the app is for, and sends your data, sign-ins and keys nowhere else.
+HomeCtrl has no server of its own and no analytics. It only talks to the servers you set up, and sends your data, sign-ins and keys nowhere else.
+
+**What the web view may load.** The page that fills the window is always your own server, on one of
+the two addresses you gave; only those pages can talk to HomeCtrl and only they are handed an access token.
+Anything else that tries to fill the window opens in your browser instead. Your dashboards may embed things
+from other places (a picture from the internet, a web page card, the files of a custom card, map tiles on
+the Map page): the web view fetches those as any browser would, without your sign-in, and they can't reach
+HomeCtrl. If you don't want any outside request, don't use cards that embed outside content.
+
+What Home Assistant's pages keep on the phone (their cache, your sidebar and theme choices) sits in a folder
+of its own per server under `~/.local/share/homectrl/web/`, readable only by you. Signing out (also with
+"Log out" in Home Assistant's profile) revokes the sign-in in Home Assistant, removes it from the keyring
+and deletes that folder.
 
 ## Security
 
 Found a security problem? Please don't open a public issue: [report it privately](https://github.com/VoidedKN0X/HomeCtrl-Linux/security/advisories/new). [SECURITY.md](SECURITY.md) says what counts, which versions get fixes and how releases are built and protected.
 
-## Not possible on Phosh
+## Not possible on Phosh, and what changed in 1.1
 
 There is no Android, so the companion app's Android-only parts don't exist here: no home-screen
-widgets, quick-settings tiles or Android Auto; no Wear OS; no NFC tags; no location tracking or zone
-enter/leave (postmarketOS phones have no shared location service HomeCtrl could rely on in the
-background), and no sensors Android has but Linux doesn't expose (steps, activity, next alarm, Do not
-disturb); notification commands meant for Android phones (`command_*`, `request_location_update`) are
-ignored. There is no web view: your dashboards are drawn natively, but **custom cards** (JavaScript
-add-ons to Home Assistant's web interface, such as Mushroom or button-card) other than the ones listed
-above (whose `card_mod` styles, editors and the Bambu Lab cards' printer photos, popups for
-changing filament and print history aren't there either; the printer is drawn instead) and **web content**
-(iframe and webpage cards, which open in the browser instead) aren't rendered, **maps** aren't drawn
-(their people and places are listed), dashboard **themes** and card-mod styles aren't applied, a few
-newer card types show as a list of their entities and newer tile features are left out (the details
-sheet has every control), and Home Assistant's settings pages and add-ons aren't shown (Settings, add-ons and custom panels
-open in the browser). The Map page lists people and places instead of drawing a map, Energy shows
-today's totals rather than Home Assistant's energy graphs, and dashboard editing stays in Home
-Assistant. The drawer and top bar follow Home Assistant's layout, but keep the Ctrl colours, the
-system fonts and rounder cards, so HomeCtrl still looks like a Ctrl app; there is no floating tab bar
-(Home Assistant has none). Assist
-takes typed sentences only: Phosh has no system speech recogniser. Camera streams use Home
-Assistant's MJPEG proxy, not WebRTC or HLS. Notifications can't be hidden from the lock screen by
+widgets, quick-settings tiles or Android Auto; no Wear OS; no NFC tags, Matter or Thread set-up or
+barcode scanning; no location tracking or zone enter/leave, and no sensors Android has but Linux doesn't
+expose; notification commands meant for Android phones (`command_*`, `request_location_update`) are
+ignored.
+
+HomeCtrl needs your server to show anything but its own pages (1.0 could show the last dashboards
+offline). HomeCtrl's own "by area" layout with its favourites list, the natively drawn dashboards and
+custom cards and the separate typed Assist screen of 1.0 are gone: Home Assistant's own Overview,
+favourites and Assist take their place. Assist by voice and two-way camera audio need a page over
+`https://` and WebKitGTK's media support on the phone. Opening takes a moment longer than 1.0 did, and
+HomeCtrl uses more memory: Home Assistant's pages are large. Notifications can't be hidden from the lock screen by
 the app itself (use "Private notifications" with the app lock), and the window can't be hidden from
 screenshots or the app switcher.
 

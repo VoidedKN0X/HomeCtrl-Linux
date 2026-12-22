@@ -8,7 +8,6 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use adw::prelude::*;
-use gtk::gio;
 
 use crate::api::{self, ApiError, Session};
 use crate::data::servers::{self, Server, Tokens};
@@ -29,7 +28,7 @@ pub fn welcome(win: &Window) -> adw::NavigationPage {
     col.append(&icon);
     col.append(&widgets::section("VKNXWORKS · CTRL"));
     col.append(&widgets::label(t("Your home, in your hand"), &["welcome-title"]));
-    col.append(&widgets::label(t("HomeCtrl connects to your Home Assistant server: control lights, climate, covers, media and more, see history and the logbook, talk to Assist, and get your notifications."), &["dim-label"]));
+    col.append(&widgets::label(t("HomeCtrl shows your Home Assistant exactly as it is: every dashboard and card, settings, add-ons and automations. Around it you get an encrypted sign-in, an app lock and your notifications."), &["dim-label"]));
     let add = widgets::strong_button(t("Add Home Assistant server"));
     add.set_margin_top(12);
     let w = win.clone();
@@ -159,7 +158,7 @@ pub fn open(win: &Window, existing: Option<&str>) {
     actions.set_margin_start(16);
     actions.set_margin_end(16);
     actions.set_margin_top(18);
-    let browser = widgets::strong_button(t("Sign in with the browser"));
+    let browser = widgets::strong_button(t("Sign in"));
     actions.append(&browser);
     let token_g = widgets::Group::new(Some(t("Long-lived access token"))).with_footer(t("Make one in Home Assistant: your profile › Security › Long-lived access tokens."));
     let token = adw::PasswordEntryRow::builder().title(t("Access token")).build();
@@ -285,6 +284,9 @@ pub fn open(win: &Window, existing: Option<&str>) {
                         servers::set_active(&s.id);
                         crate::api::forget_sessions();
                         crate::live::restart_all();
+                        // A new sign-in starts with clean pages (it may be another user).
+                        crate::ui::shell::forget(&s.id);
+                        crate::ui::shell::use_active();
                         crate::app::background_changed();
                         w.toast(&f("Signed in to {name}", &[("name", &s.title())]));
                         w.nav().pop_to_tag("home");
@@ -295,12 +297,12 @@ pub fn open(win: &Window, existing: Option<&str>) {
         }
     };
     {
-        let (w, draft_of, show, busy, flow_guard, finish) = (win.clone(), draft_of.clone(), show.clone(), busy.clone(), flow_guard.clone(), finish.clone());
+        let (w, draft_of, show, busy, finish) = (win.clone(), draft_of.clone(), show.clone(), busy.clone(), finish.clone());
         browser.connect_clicked(move |_| {
             let Some(draft) = draft_of() else { return };
             busy(true, true);
             show(t("Looking for your server…"), "info");
-            let (w, show, busy, flow_guard, finish) = (w.clone(), show.clone(), busy.clone(), flow_guard.clone(), finish.clone());
+            let (w, show, busy, finish) = (w.clone(), show.clone(), busy.clone(), finish.clone());
             let draft = Rc::new(RefCell::new(draft));
             rt::spawn_local(async move {
                 let session = match reach(&w, draft.clone()).await {
@@ -312,41 +314,28 @@ pub fn open(win: &Window, existing: Option<&str>) {
                     }
                 };
                 let Some(base) = session.current_base() else { return };
-                let started = rt::run(async move { api::oauth::start(&base).await.map_err(|e| e.to_string()) }).await;
-                let (flow, url) = match started {
-                    Ok(x) => x,
-                    Err(e) => {
-                        busy(false, false);
-                        show(&e, "error");
-                        return;
-                    }
-                };
-                let client_id = flow.client_id.clone();
-                show(t("Sign in on the page that opened in your browser, then come back here."), "info");
-                crate::ui::lock::expect_return();
-                gtk::UriLauncher::new(&url).launch(Some(w.widget()), gio::Cancellable::NONE, |_| {});
+                show("", "info");
+                // Home Assistant's own sign-in page, inside HomeCtrl; it comes back with a code.
                 let (tx, rx) = async_channel::bounded::<Result<String, String>>(1);
-                let (done_t, done_b, failed) = (t("You're signed in").to_string(), t("Go back to HomeCtrl.").to_string(), t("Signing in didn't work. Try again in HomeCtrl.").to_string());
-                let h = rt::rt().spawn(async move {
-                    let r = flow.wait(done_t, done_b, failed).await;
-                    let _ = tx.send(r).await;
-                });
-                flow_guard.replace(Some(rt::TaskGuard::from_handle(h)));
+                let srv = draft.borrow().clone();
+                web_sign_in(&w, &srv, base.as_str().trim_end_matches('/'), tx);
                 let code = match rx.recv().await {
                     Ok(Ok(c)) => c,
                     Ok(Err(e)) => {
                         busy(false, false);
-                        show(&e, "error");
+                        show(&e, if e.is_empty() { "info" } else { "error" });
                         return;
                     }
-                    Err(_) => return,
+                    Err(_) => {
+                        busy(false, false);
+                        return;
+                    }
                 };
-                flow_guard.replace(None);
-                w.present();
                 show(t("Signing in…"), "info");
                 let mut d = draft.borrow().clone();
                 d.auth = "oauth".into();
-                d.client_id = client_id.clone();
+                d.client_id = crate::web::CLIENT_ID.to_string();
+                let client_id = d.client_id.clone();
                 let srv = d.clone();
                 let tokens = rt::run(async move {
                     let s = Session::new(srv, None, false);
@@ -392,5 +381,100 @@ pub fn open(win: &Window, existing: Option<&str>) {
             });
         });
     }
+    win.push(&page);
+}
+
+/// Home Assistant's own sign-in page for `server` at `base`, inside HomeCtrl (password, two-factor
+/// codes, whatever the server asks). Only the server's addresses load; when it comes back with
+/// the code, `done` gets it and that address is never loaded. Nothing the page stored is kept (the
+/// web view's session lives in memory only). Leaving the page sends an empty error.
+fn web_sign_in(win: &Window, server: &Server, base: &str, done: async_channel::Sender<Result<String, String>>) {
+    use webkit6::prelude::*;
+    let origins = crate::web::origins(server);
+    let state = hex::encode(rand::random::<[u8; 16]>());
+    let session = webkit6::NetworkSession::new_ephemeral();
+    session.set_tls_errors_policy(webkit6::TLSErrorsPolicy::Fail);
+    let settings = webkit6::Settings::new();
+    settings.set_enable_developer_extras(false);
+    settings.set_javascript_can_open_windows_automatically(false);
+    settings.set_allow_file_access_from_file_urls(false);
+    settings.set_allow_universal_access_from_file_urls(false);
+    settings.set_enable_back_forward_navigation_gestures(false);
+    let view = webkit6::WebView::builder().network_session(&session).settings(&settings).hexpand(true).vexpand(true).build();
+    let (page, _) = widgets::page(t("Sign in to Home Assistant"), None, &view);
+    let finished = Rc::new(std::cell::Cell::new(false));
+    // The code, or the reason it didn't work; once.
+    let finish = {
+        let (finished, done, w, page) = (finished.clone(), done.clone(), win.clone(), page.clone());
+        move |r: Result<String, String>| {
+            if finished.replace(true) {
+                return;
+            }
+            let _ = done.try_send(r);
+            if w.nav().visible_page().as_ref() == Some(&page) {
+                w.pop();
+            }
+        }
+    };
+    {
+        let (origins, state, finish) = (origins.clone(), state.clone(), finish.clone());
+        view.connect_decide_policy(move |_, decision, kind| {
+            if !matches!(kind, webkit6::PolicyDecisionType::NavigationAction | webkit6::PolicyDecisionType::NewWindowAction) {
+                return false;
+            }
+            let Some(uri) = decision.downcast_ref::<webkit6::NavigationPolicyDecision>().and_then(|n| n.navigation_action()).and_then(|a| a.request()).and_then(|r| r.uri()) else { return false };
+            match crate::web::main(&uri, &origins) {
+                crate::web::Main::Server if kind == webkit6::PolicyDecisionType::NavigationAction => false,
+                crate::web::Main::Callback => {
+                    decision.ignore();
+                    finish(crate::web::callback_code(&uri, &state).ok_or_else(|| t("Signing in didn't work. Try again in HomeCtrl.").to_string()));
+                    true
+                }
+                // The sign-in page stays on the server: its links to other websites aren't followed here.
+                _ => {
+                    decision.ignore();
+                    true
+                }
+            }
+        });
+    }
+    {
+        let (pins, session, finish) = (server.pins.clone(), session.clone(), finish.clone());
+        view.connect_load_failed_with_tls_errors(move |v, uri, cert, _| {
+            let Ok(u) = url::Url::parse(uri) else { return true };
+            let der = cert.certificate().map(|b| b.to_vec()).unwrap_or_default();
+            let ok = pins.get(&api::pin_key(&u)).is_some_and(|p| !der.is_empty() && api::tls::sha256(&der).eq_ignore_ascii_case(p));
+            if ok && let Some(host) = u.host_str() {
+                session.allow_tls_certificate_for_host(cert, host);
+                v.load_uri(uri);
+            } else {
+                finish(Err(api::ApiError::UntrustedCertificate.message()));
+            }
+            true
+        });
+    }
+    {
+        let finish = finish.clone();
+        view.connect_load_failed(move |_, _, _, err| {
+            if !err.matches(webkit6::NetworkError::Cancelled) && !err.matches(webkit6::PolicyError::FrameLoadInterruptedByPolicyChange) {
+                finish(Err(err.message().to_string()));
+            }
+            true
+        });
+    }
+    view.connect_permission_request(|_, r| {
+        r.deny();
+        true
+    });
+    view.connect_context_menu(|_, _, _| true);
+    {
+        let (finished, done) = (finished.clone(), done.clone());
+        page.connect_hidden(move |_| {
+            if !finished.replace(true) {
+                let _ = done.try_send(Err(String::new()));
+            }
+        });
+    }
+    view.load_uri(&crate::web::authorize_url(base, &state));
     win.push(&page);
 }

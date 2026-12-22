@@ -18,17 +18,19 @@ macro_rules! hook {
 mod api;
 mod app;
 mod data;
-mod fmt;
+#[allow(dead_code)]
 mod i18n;
+// The connection knows more than the notifications need (states, registries): kept whole.
+#[allow(dead_code)]
 mod live;
-mod home_strategy;
-mod lovelace;
-mod model;
 mod notify;
 mod rt;
 mod sensors;
+// Shared with the other Ctrl apps.
+#[allow(dead_code)]
 mod theme;
 mod ui;
+mod web;
 #[cfg(test)]
 mod it;
 
@@ -105,7 +107,6 @@ fn main() -> gtk::glib::ExitCode {
         }
     });
     gio::resources_register_include!("homectrl.gresource").expect("bundled resources");
-    gio::resources_register_include!("mdi.gresource").expect("bundled icons");
     let app = adw::Application::builder().application_id(app_id()).flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE).build();
     app.connect_startup(|app| {
         // The phone locks its screen or goes to sleep: HomeCtrl locks with it.

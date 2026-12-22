@@ -3,11 +3,13 @@ name = "homectrl"
 version = "1.0.6"
 edition = "2024"
 license = "GPL-3.0-only"
-description = "HomeCtrl for Linux phones: a native Home Assistant client (GTK4/libadwaita)"
+description = "HomeCtrl for Linux phones: your whole Home Assistant in a native app (GTK4/libadwaita, WebKitGTK)"
 
 [dependencies]
 gtk = { package = "gtk4", version = "0.11", features = ["v4_20"] }
 adw = { package = "libadwaita", version = "0.9", features = ["v1_8"] }
+# Home Assistant's own pages are shown in the system WebKitGTK (webkit2gtk-6.0, on the phone).
+webkit6 = { version = "0.6.1", features = ["v2_50"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-manual-roots", "json", "stream", "gzip"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

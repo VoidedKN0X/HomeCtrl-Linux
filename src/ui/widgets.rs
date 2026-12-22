@@ -39,13 +39,20 @@ fn bare_header() -> adw::HeaderBar {
     h
 }
 
+/// A round icon button for a page's top bar, named for screen readers.
+pub fn bar_button(icon: &str, tooltip: &str) -> gtk::Button {
+    let b = gtk::Button::builder().icon_name(icon).tooltip_text(tooltip).css_classes(["ha-bar-button"]).valign(gtk::Align::Center).build();
+    b.update_property(&[gtk::accessible::Property::Label(tooltip)]);
+    b
+}
+
 /// A pushed screen with Home Assistant's top bar: the back arrow, the title (and a line above it
 /// for the subtitle, like its breadcrumbs), `content` below. Returns the page and its header (for
 /// actions).
 pub fn page(title: &str, subtitle: Option<&str>, content: &impl IsA<gtk::Widget>) -> (adw::NavigationPage, adw::HeaderBar) {
     let header = bare_header();
     header.add_css_class("ha-toolbar");
-    let back = crate::ui::home::bar_button("mdi-arrow-left-symbolic", t("Back"));
+    let back = bar_button("go-previous-symbolic", t("Back"));
     let tbox = gtk::Box::new(gtk::Orientation::Vertical, 0);
     tbox.set_valign(gtk::Align::Center);
     if let Some(s) = subtitle.filter(|s| !s.is_empty()) {

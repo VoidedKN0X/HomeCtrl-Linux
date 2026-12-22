@@ -3,26 +3,7 @@
   <gresource prefix="/com/vknxworks/HomeCtrl">
     <file alias="style.css">style.css</file>
     <file alias="icons/256x256/apps/com.vknxworks.HomeCtrl.png">icons/com.vknxworks.HomeCtrl.png</file>
-    <file alias="icons/scalable/actions/emblem-favorite-symbolic.svg">icons/scalable/actions/emblem-favorite-symbolic.svg</file>
-    <file alias="icons/scalable/actions/homectrl-assist-symbolic.svg">icons/scalable/actions/homectrl-assist-symbolic.svg</file>
     <file alias="icons/scalable/actions/homectrl-automation-symbolic.svg">icons/scalable/actions/homectrl-automation-symbolic.svg</file>
-    <file alias="icons/scalable/actions/homectrl-binary-symbolic.svg">icons/scalable/actions/homectrl-binary-symbolic.svg</file>
-    <file alias="icons/scalable/actions/homectrl-button-symbolic.svg">icons/scalable/actions/homectrl-button-symbolic.svg</file>
-    <file alias="icons/scalable/actions/homectrl-cover-symbolic.svg">icons/scalable/actions/homectrl-cover-symbolic.svg</file>
-    <file alias="icons/scalable/actions/homectrl-door-symbolic.svg">icons/scalable/actions/homectrl-door-symbolic.svg</file>
-    <file alias="icons/scalable/actions/homectrl-drop-symbolic.svg">icons/scalable/actions/homectrl-drop-symbolic.svg</file>
-    <file alias="icons/scalable/actions/homectrl-fan-symbolic.svg">icons/scalable/actions/homectrl-fan-symbolic.svg</file>
-    <file alias="icons/scalable/actions/homectrl-home-symbolic.svg">icons/scalable/actions/homectrl-home-symbolic.svg</file>
-    <file alias="icons/scalable/actions/homectrl-light-symbolic.svg">icons/scalable/actions/homectrl-light-symbolic.svg</file>
-    <file alias="icons/scalable/actions/homectrl-lock-open-symbolic.svg">icons/scalable/actions/homectrl-lock-open-symbolic.svg</file>
-    <file alias="icons/scalable/actions/homectrl-motion-symbolic.svg">icons/scalable/actions/homectrl-motion-symbolic.svg</file>
     <file alias="icons/scalable/actions/homectrl-phone-symbolic.svg">icons/scalable/actions/homectrl-phone-symbolic.svg</file>
-    <file alias="icons/scalable/actions/homectrl-pin-symbolic.svg">icons/scalable/actions/homectrl-pin-symbolic.svg</file>
-    <file alias="icons/scalable/actions/homectrl-script-symbolic.svg">icons/scalable/actions/homectrl-script-symbolic.svg</file>
-    <file alias="icons/scalable/actions/homectrl-slider-symbolic.svg">icons/scalable/actions/homectrl-slider-symbolic.svg</file>
-    <file alias="icons/scalable/actions/homectrl-switch-symbolic.svg">icons/scalable/actions/homectrl-switch-symbolic.svg</file>
-    <file alias="icons/scalable/actions/homectrl-thermometer-symbolic.svg">icons/scalable/actions/homectrl-thermometer-symbolic.svg</file>
-    <file alias="icons/scalable/actions/homectrl-vacuum-symbolic.svg">icons/scalable/actions/homectrl-vacuum-symbolic.svg</file>
-    <file alias="icons/scalable/actions/utilities-system-monitor-symbolic.svg">icons/scalable/actions/utilities-system-monitor-symbolic.svg</file>
   </gresource>
 </gresources>

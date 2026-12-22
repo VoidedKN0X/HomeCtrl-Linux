@@ -16,8 +16,6 @@ struct Inner {
     win: adw::ApplicationWindow,
     nav: adw::NavigationView,
     toasts: adw::ToastOverlay,
-    /// The server the window is connected to ("ui" user of its connection).
-    using: RefCell<Option<String>>,
 }
 
 thread_local! {
@@ -36,9 +34,7 @@ impl Window {
         }
         // With something running in the background, closing the window keeps HomeCtrl running.
         win.connect_close_request(|w| {
-            if let Some(me) = Window::current() {
-                me.use_server(None);
-            }
+            crate::ui::shell::set_away(true);
             if crate::notify::keeps_running() {
                 w.set_visible(false);
                 crate::ui::lock::on_background();
@@ -61,6 +57,9 @@ impl Window {
                 crate::ui::lock::on_background();
             }
         });
+        // Out of sight (another app in front, the screen off, the window closed to the background):
+        // Home Assistant's page goes quiet; back in sight it picks up where it was.
+        win.connect_suspended_notify(|w| crate::ui::shell::set_away(w.is_suspended() || !w.is_visible()));
         // Closed screens are freed (release.rs).
         crate::ui::release::watch(&win, &nav);
         // Test builds: HOMECTRL_TEST_CLOSE=<secs> closes the window after that long (idle measurements).
@@ -73,7 +72,7 @@ impl Window {
                 }
             });
         }
-        let this = Self(Rc::new(Inner { win, nav, toasts, using: RefCell::new(None) }));
+        let this = Self(Rc::new(Inner { win, nav, toasts }));
         CURRENT.with(|c| c.replace(Some(this.clone())));
         this
     }
@@ -101,35 +100,18 @@ impl Window {
         toast.set_timeout(4);
         self.0.toasts.add_toast(toast);
     }
-    /// Shows a page of the drawer ("home", "logbook", "history", …) or "entities" (search) or
-    /// "assist", closing pushed screens.
-    pub fn select_tab(&self, name: &str) {
-        self.0.nav.pop_to_tag("home");
-        crate::ui::home::select(name);
-    }
-
-    /// Connects (as the window) to server `id`, letting go of the one before.
-    fn use_server(&self, id: Option<String>) {
-        let before = self.0.using.replace(id.clone());
-        if before == id {
-            return;
-        }
-        if let Some(b) = before {
-            crate::live::release(&b, "ui");
-        }
-        if let Some(i) = id {
-            crate::live::acquire(&i, "ui");
-        }
-    }
-
-    /// Connects to the active server while the window is on screen and unlocked.
+    /// Shows the active server's pages while the window is on screen and unlocked.
     pub fn use_active(&self) {
         let locked = crate::data::lock::enabled() && !crate::data::lock::is_open();
-        if !self.0.win.is_visible() || locked {
-            self.use_server(None);
+        if !self.0.win.is_visible() {
+            crate::ui::shell::set_away(true);
             return;
         }
-        self.use_server(servers::active().filter(|s| s.signed_in()).map(|s| s.id));
+        if locked {
+            return;
+        }
+        crate::ui::shell::set_away(self.0.win.is_suspended());
+        crate::ui::shell::use_active();
     }
 
     /// Builds the main screen (sign-in when no server is saved), and the lock screen over it when
@@ -149,18 +131,35 @@ impl Window {
         if crate::data::lock::enabled() && !crate::data::lock::is_open() {
             crate::ui::lock::lock_screen(self);
         }
+        // Testing hooks (test instances only): HOMECTRL_PAGE=you|settings|entity/light.x|… opens screens
+        // at start; test builds also know HOMECTRL_TEST_SOAK and HOMECTRL_TEST_FONT (soak.rs).
+        if let Ok(p) = crate::hook!("HOMECTRL_PAGE") {
+            let w = self.clone();
+            gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(1500), move || {
+                for one in p.split(',') {
+                    crate::ui::open_target(&w, one);
+                }
+            });
+        }
+        #[cfg(feature = "testhooks")]
+        {
+            let step = |name: &'static str, target: &'static str| -> crate::ui::soak::Step {
+                let w = self.clone();
+                (name, Rc::new(move || crate::ui::open_target(&w, target)))
+            };
+            crate::ui::soak::start(self.widget(), "HOMECTRL_TEST_SOAK", "HOMECTRL_TEST_FONT", vec![step("you", "you"), step("settings", "settings"), step("server", "server"), step("add-server", "add-server")]);
+        }
     }
 
-    /// Which server is shown and whether it's signed in: a change rebuilds the tabs.
-    fn root_key() -> (Option<String>, bool) {
-        let a = servers::active();
-        (a.as_ref().map(|s| s.id.clone()), a.is_some_and(|s| s.signed_in()))
+    /// Whether there is a server at all: the welcome screen or Home Assistant's pages.
+    fn root_key() -> bool {
+        servers::active().is_some()
     }
 
     fn show_root(&self) {
         let locked = self.0.nav.find_page("lock");
         match servers::active() {
-            Some(s) if s.signed_in() => self.0.nav.replace(&[crate::ui::home::page(self)]),
+            Some(_) => self.0.nav.replace(&[crate::ui::shell::page(self)]),
             _ => {
                 self.0.nav.replace(&[crate::ui::signin::welcome(self)]);
             }

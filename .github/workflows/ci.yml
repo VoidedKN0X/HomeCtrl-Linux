@@ -27,6 +27,9 @@ jobs:
     uses: VoidedKN0X/ctrl-apk/.github/workflows/app-tests.yml@8a25016f967a0ad053826445396f55c9d1962558 # main
     permissions:
       contents: read
+    with:
+      # WebKitGTK: Home Assistant's own pages are shown in a web view.
+      packages: webkit2gtk-6.0-dev
 
   release:
     needs: tests
@@ -36,6 +39,9 @@ jobs:
       contents: write      # the release and its tag
       id-token: write      # signing the build provenance attestation
       attestations: write  # storing it
+    with:
+      # WebKitGTK: Home Assistant's own pages are shown in a web view.
+      packages: webkit2gtk-6.0-dev
     secrets:
       # May only start the apk repository's publish workflow, after the release.
       CTRL_APK_DISPATCH: ${{ secrets.CTRL_APK_DISPATCH }}

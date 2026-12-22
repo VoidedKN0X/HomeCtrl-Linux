@@ -349,6 +349,10 @@ impl Conn {
     }
 
     fn stop(&self) {
+        // A stopped connection is a new generation: the keep-alive timer of the old one ends here.
+        // It used to go on, find no pong for 75 s and open the connection again behind a closed
+        // window, one more for every time the app was opened.
+        self.generation.set(self.generation.get() + 1);
         self.guard.replace(None);
         self.out.replace(None);
         self.fail_pending();
@@ -747,9 +751,13 @@ impl Conn {
 
     /// A ping every 30 s; no pong for 75 s means the connection is dead: start over.
     fn keep_alive(self: &Rc<Self>) {
+        self.keep_alive_every(30);
+    }
+
+    fn keep_alive_every(self: &Rc<Self>, secs: u32) {
         let me = Rc::downgrade(self);
         let generation = self.generation.get();
-        glib::timeout_add_seconds_local(30, move || {
+        glib::timeout_add_seconds_local(secs, move || {
             let Some(c) = me.upgrade() else { return glib::ControlFlow::Break };
             if c.generation.get() != generation || !c.connected() {
                 return glib::ControlFlow::Break;
@@ -998,5 +1006,46 @@ fn emit(server_id: &str, change: &Change) {
     });
     for f in list {
         f(change);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::data::servers::{Server, Tokens};
+
+    fn dead_conn(id: &str) -> Rc<Conn> {
+        // Nothing listens on port 9: a new connection attempt fails at once, on this machine only.
+        let s = Server { id: id.into(), internal_url: "http://127.0.0.1:9".into(), auth: "token".into(), ..Default::default() };
+        let session = Arc::new(api::Session::new(s, Some(Tokens { access_token: "t".into(), refresh_token: String::new(), expires_at: 0 }), false));
+        let c = Conn::with_session(id, session);
+        // As if connected long ago, with no pong since.
+        c.status.replace(Status::Connected);
+        c
+    }
+
+    fn pump(ms: u64) {
+        let ctx = glib::MainContext::default();
+        let end = std::time::Instant::now() + std::time::Duration::from_millis(ms);
+        while std::time::Instant::now() < end {
+            while ctx.iteration(false) {}
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
+    /// A dead connection is opened again; a stopped one stays closed (it used to come back).
+    #[test]
+    fn keep_alive_ends_with_the_connection() {
+        let _ = crate::rt::rt();
+        let dead = dead_conn("ka-dead");
+        dead.keep_alive_every(1);
+        let stopped = dead_conn("ka-stopped");
+        stopped.keep_alive_every(1);
+        stopped.stop();
+        pump(2600);
+        assert!(dead.out.borrow().is_some() || dead.status() != Status::Connected, "a dead connection starts over");
+        assert!(stopped.out.borrow().is_none(), "a stopped connection must not reopen itself");
+        assert_eq!(stopped.status(), Status::Connected, "no new attempt was made");
+        dead.stop();
     }
 }
