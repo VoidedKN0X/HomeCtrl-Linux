@@ -55,6 +55,12 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.1.4" date="2026-12-23">
+      <description>
+        <p>With large text, a button whose text takes two lines has room above and below it.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/HomeCtrl-Linux/releases/tag/v1.1.4</url>
+    </release>
     <release version="1.1.3" date="2026-12-23">
       <description>
         <p>Forgot PIN: HomeCtrl now deletes your servers, their sign-in and the stored pages before it turns the app lock off, also when it is stopped halfway, and it asks twice.</p>
