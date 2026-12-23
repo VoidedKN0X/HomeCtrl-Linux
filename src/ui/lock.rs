@@ -89,6 +89,7 @@ pub fn open_after_unlock(target: &str) {
 }
 
 fn unlocked(win: &Window) {
+    crate::data::reset::cancel();
     // Seal any token left unsealed (HomeCtrl stopped between setting up the lock and sealing it), or
     // unseal it when notifications were turned on since.
     let _ = servers::reseal_all();
@@ -306,6 +307,9 @@ pub fn lock_screen(win: &Window) {
         if lock::biometric_enabled() && lock::pin_required() { t("Enter your PIN. It's needed after a restart and every 72 hours.").into() } else { t("Enter your PIN").into() }
     });
     p.set_message(&normal(), false);
+    if crate::data::reset::failed() {
+        p.set_message(t("Not everything could be deleted, so the app lock stays on. Try again."), true);
+    }
     p.show_dots(lock::pin_length());
     let checking = Rc::new(Cell::new(false));
     let submit: Rc<dyn Fn()> = {
@@ -405,38 +409,39 @@ pub fn lock_screen(win: &Window) {
     }
 }
 
+/// "Forgot PIN?": the phone's owner confirms, then everything HomeCtrl keeps here goes and the lock last
+/// ([crate::data::reset]). Asked twice.
 fn forgot_pin(win: &Window, p: &Rc<Pad>) {
     let (win2, p) = (win.clone(), p.clone());
     crate::ui::widgets::confirm(
         win,
         t("Forgot your PIN?"),
-        Some(t("The PIN can't be recovered, because it encrypts your sign-in. HomeCtrl will remove your Home Assistant servers and their sign-in from this phone. Nothing changes in Home Assistant itself. If your phone has a fingerprint set up, you'll confirm with it first.")),
-        t("Remove servers and reset"),
+        Some(t("The PIN can't be recovered, because it encrypts your sign-in. HomeCtrl will delete what it keeps on this phone: your Home Assistant servers and their sign-in, what their pages stored here, and its settings. Then it turns the app lock off. Nothing changes in Home Assistant itself.")),
+        t("Continue"),
         true,
         move || {
-            let (win, p) = (win2.clone(), p.clone());
-            rt::spawn_local(async move {
-                // Only the phone's owner may reset it: the phone's own password, through its polkit prompt.
-                if !crate::data::guard::phone_password().await {
-                    p.set_message(t("Couldn't show the screen lock prompt"), true);
-                    return;
-                }
-                forget_everything();
-                SHOWN.with(|s| s.set(false));
-                win.nav().pop_to_tag("home");
+            let p = p.clone();
+            crate::ui::widgets::confirm(&win2, t("Delete and reset?"), Some(t("To use HomeCtrl again you add your servers and sign in. Your phone may ask for its password first.")), t("Delete and reset"), true, move || {
+                let p = p.clone();
+                rt::spawn_local(async move {
+                    // Only the phone's owner may reset it: the phone's own password, through its polkit prompt.
+                    if !crate::data::guard::phone_password().await {
+                        p.set_message(t("Couldn't show the screen lock prompt"), true);
+                        return;
+                    }
+                    crate::data::reset::start().await;
+                    p.set_message(t("Something went wrong"), true);
+                });
             });
         },
     );
 }
 
-/// "Forgot PIN?": the sealed secrets can't be read any more, so remove both servers and start over.
-pub fn forget_everything() {
-    for s in servers::list() {
-        crate::app::forget_server_data(&s.id);
-    }
-    servers::remove_all();
-    lock::disable();
-    crate::app::on_unlocked();
+/// After a reset that couldn't end the sign-in at every server.
+pub fn couldnt_sign_out(win: &Window) {
+    let d = adw::AlertDialog::new(Some(t("HomeCtrl was reset")), Some(t("Everything on this phone was deleted, but HomeCtrl couldn't sign out at Home Assistant. You can end that sign-in there: open your profile, then Security.")));
+    d.add_response("ok", t("OK"));
+    d.present(Some(win.widget()));
 }
 
 // ---------------------------------------------------------------- PIN screens

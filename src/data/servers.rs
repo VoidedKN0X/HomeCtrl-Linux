@@ -197,15 +197,6 @@ pub fn remove(id: &str) {
     changed();
 }
 
-/// "Forgot PIN?": every server goes.
-pub fn remove_all() {
-    with(|l| {
-        l.clear();
-        write(l);
-    });
-    changed();
-}
-
 // ---------------------------------------------------------------- sealing
 
 fn seal_for(s: &Server, plain: &str) -> anyhow::Result<String> {

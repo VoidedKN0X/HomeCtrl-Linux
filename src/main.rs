@@ -97,6 +97,8 @@ pub fn exe_path() -> String {
 fn main() -> gtk::glib::ExitCode {
     data::guard::harden_process();
     let _ = rt::rt();
+    // "Forgot PIN?": what it started is finished before anything shows.
+    data::reset::finish();
     // The app lock's state in the keyring and in the app's files are brought in line, off the start
     // path (it asks the keyring). A lock that was taken off by deleting a file comes back on.
     std::thread::spawn(|| {
@@ -196,4 +198,7 @@ fn activate(app: &adw::Application, show: bool) {
     let win = ui::window::Window::new(app);
     win.start();
     win.present();
+    if data::reset::take_notice() {
+        ui::lock::couldnt_sign_out(&win);
+    }
 }

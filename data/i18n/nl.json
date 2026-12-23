@@ -141,7 +141,6 @@
 "Remote address": "Extern adres",
 "Remove": "Verwijderen",
 "Remove server": "Server verwijderen",
-"Remove servers and reset": "Servers verwijderen en resetten",
 "Remove this server?": "Deze server verwijderen?",
 "Report battery sensors": "Batterijsensoren doorgeven",
 "Report every": "Doorgeven elke",
@@ -188,7 +187,6 @@
 "Tap to let HomeCtrl open them": "Tik om ze met HomeCtrl te openen",
 "Text": "Tekst",
 "That doesn't look like an address. Try http://homeassistant.local:8123": "Dat lijkt geen adres. Probeer http://homeassistant.local:8123",
-"The PIN can't be recovered, because it encrypts your sign-in. HomeCtrl will remove your Home Assistant servers and their sign-in from this phone. Nothing changes in Home Assistant itself. If your phone has a fingerprint set up, you'll confirm with it first.": "De pincode kan niet worden hersteld, want hij versleutelt je aanmelding. HomeCtrl verwijdert je Home Assistant-servers en hun aanmelding van deze telefoon. In Home Assistant zelf verandert niets. Heeft je telefoon een vingerafdruk ingesteld, dan bevestig je eerst daarmee.",
 "The PINs didn't match. Start again.": "De pincodes kwamen niet overeen. Begin opnieuw.",
 "The local address is tried first; the remote one when it can't be reached.": "Het lokale adres wordt eerst geprobeerd; het externe als dat niet bereikbaar is.",
 "The name this phone has in Home Assistant": "De naam van deze telefoon in Home Assistant",
@@ -216,5 +214,13 @@
 "You": "Jij",
 "You were signed out of Home Assistant. Sign in again.": "Je bent afgemeld bij Home Assistant. Meld je opnieuw aan.",
 "Your home, in your hand": "Je huis, in je hand",
-"{host} uses a certificate this phone doesn't trust. Only trust it if it's your own server and the fingerprint matches the one on your server.": "{host} gebruikt een certificaat dat deze telefoon niet vertrouwt. Vertrouw het alleen als het je eigen server is en de vingerafdruk overeenkomt met die op je server."
+"{host} uses a certificate this phone doesn't trust. Only trust it if it's your own server and the fingerprint matches the one on your server.": "{host} gebruikt een certificaat dat deze telefoon niet vertrouwt. Vertrouw het alleen als het je eigen server is en de vingerafdruk overeenkomt met die op je server.",
+"The PIN can't be recovered, because it encrypts your sign-in. HomeCtrl will delete what it keeps on this phone: your Home Assistant servers and their sign-in, what their pages stored here, and its settings. Then it turns the app lock off. Nothing changes in Home Assistant itself.": "De pincode kan niet worden hersteld, want hij versleutelt je aanmelding. HomeCtrl wist wat het op deze telefoon bewaart: je Home Assistant-servers en hun aanmelding, wat hun pagina's hier opsloegen, en de instellingen. Daarna gaat de app-vergrendeling uit. In Home Assistant zelf verandert niets.",
+"Continue": "Doorgaan",
+"Delete and reset?": "Wissen en resetten?",
+"Delete and reset": "Wissen en resetten",
+"To use HomeCtrl again you add your servers and sign in. Your phone may ask for its password first.": "Om HomeCtrl weer te gebruiken voeg je je servers toe en meld je je aan. Je telefoon vraagt misschien eerst om zijn wachtwoord.",
+"Not everything could be deleted, so the app lock stays on. Try again.": "Niet alles kon worden gewist, dus de app-vergrendeling blijft aan. Probeer het opnieuw.",
+"HomeCtrl was reset": "HomeCtrl is gereset",
+"Everything on this phone was deleted, but HomeCtrl couldn't sign out at Home Assistant. You can end that sign-in there: open your profile, then Security.": "Alles op deze telefoon is gewist, maar HomeCtrl kon zich niet afmelden bij Home Assistant. Je kunt die aanmelding daar beëindigen: open je profiel en dan Beveiliging."
 }

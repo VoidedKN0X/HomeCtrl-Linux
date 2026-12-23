@@ -141,7 +141,6 @@
 "Remote address": "Externe Adresse",
 "Remove": "Entfernen",
 "Remove server": "Server entfernen",
-"Remove servers and reset": "Server entfernen und zurücksetzen",
 "Remove this server?": "Diesen Server entfernen?",
 "Report battery sensors": "Akkusensoren melden",
 "Report every": "Melden alle",
@@ -188,7 +187,6 @@
 "Tap to let HomeCtrl open them": "Tippe, damit HomeCtrl sie öffnet",
 "Text": "Text",
 "That doesn't look like an address. Try http://homeassistant.local:8123": "Das sieht nicht nach einer Adresse aus. Probier http://homeassistant.local:8123",
-"The PIN can't be recovered, because it encrypts your sign-in. HomeCtrl will remove your Home Assistant servers and their sign-in from this phone. Nothing changes in Home Assistant itself. If your phone has a fingerprint set up, you'll confirm with it first.": "Die PIN lässt sich nicht wiederherstellen, weil sie deine Anmeldung verschlüsselt. HomeCtrl entfernt deine Home-Assistant-Server und ihre Anmeldung von diesem Handy. In Home Assistant selbst ändert sich nichts. Ist auf deinem Handy ein Fingerabdruck eingerichtet, bestätigst du zuerst damit.",
 "The PINs didn't match. Start again.": "Die PINs stimmen nicht überein. Fang noch einmal an.",
 "The local address is tried first; the remote one when it can't be reached.": "Die lokale Adresse wird zuerst versucht, die externe, wenn sie nicht erreichbar ist.",
 "The name this phone has in Home Assistant": "Der Name dieses Handys in Home Assistant",
@@ -216,5 +214,13 @@
 "You": "Du",
 "You were signed out of Home Assistant. Sign in again.": "Du wurdest von Home Assistant abgemeldet. Melde dich erneut an.",
 "Your home, in your hand": "Dein Zuhause, in deiner Hand",
-"{host} uses a certificate this phone doesn't trust. Only trust it if it's your own server and the fingerprint matches the one on your server.": "{host} nutzt ein Zertifikat, dem dieses Handy nicht vertraut. Vertrau ihm nur, wenn es dein eigener Server ist und der Fingerabdruck mit dem auf deinem Server übereinstimmt."
+"{host} uses a certificate this phone doesn't trust. Only trust it if it's your own server and the fingerprint matches the one on your server.": "{host} nutzt ein Zertifikat, dem dieses Handy nicht vertraut. Vertrau ihm nur, wenn es dein eigener Server ist und der Fingerabdruck mit dem auf deinem Server übereinstimmt.",
+"The PIN can't be recovered, because it encrypts your sign-in. HomeCtrl will delete what it keeps on this phone: your Home Assistant servers and their sign-in, what their pages stored here, and its settings. Then it turns the app lock off. Nothing changes in Home Assistant itself.": "Die PIN lässt sich nicht wiederherstellen, weil sie deine Anmeldung verschlüsselt. HomeCtrl löscht, was es auf diesem Handy speichert: deine Home-Assistant-Server und ihre Anmeldung, was deren Seiten hier abgelegt haben, und die Einstellungen. Danach wird die App-Sperre ausgeschaltet. In Home Assistant selbst ändert sich nichts.",
+"Continue": "Weiter",
+"Delete and reset?": "Löschen und zurücksetzen?",
+"Delete and reset": "Löschen und zurücksetzen",
+"To use HomeCtrl again you add your servers and sign in. Your phone may ask for its password first.": "Um HomeCtrl wieder zu nutzen, fügst du deine Server hinzu und meldest dich an. Dein Handy fragt eventuell zuerst nach seinem Passwort.",
+"Not everything could be deleted, so the app lock stays on. Try again.": "Nicht alles konnte gelöscht werden, daher bleibt die App-Sperre an. Versuch es erneut.",
+"HomeCtrl was reset": "HomeCtrl wurde zurückgesetzt",
+"Everything on this phone was deleted, but HomeCtrl couldn't sign out at Home Assistant. You can end that sign-in there: open your profile, then Security.": "Auf diesem Handy wurde alles gelöscht, aber HomeCtrl konnte sich nicht bei Home Assistant abmelden. Du kannst diese Anmeldung dort beenden: Öffne dein Profil, dann Sicherheit."
 }

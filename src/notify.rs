@@ -377,9 +377,14 @@ pub fn keeps_running() -> bool {
     crate::data::prefs::load().run_in_background && servers::list().iter().any(|s| s.background() && s.signed_in())
 }
 
+/// The desktop entry that starts HomeCtrl in the background with the phone.
+pub fn autostart_file() -> std::path::PathBuf {
+    glib::user_config_dir().join("autostart").join(format!("{}.Background.desktop", crate::app_id()))
+}
+
 fn set_autostart(on: bool) {
     let dir = glib::user_config_dir().join("autostart");
-    let file = dir.join(format!("{}.Background.desktop", crate::app_id()));
+    let file = autostart_file();
     if !on || crate::test_mode() && crate::hook!("HOMECTRL_TEST_AUTOSTART").ok().is_none() {
         let _ = std::fs::remove_file(file);
         return;

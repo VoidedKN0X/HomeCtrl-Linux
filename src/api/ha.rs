@@ -77,12 +77,9 @@ pub async fn exchange_code(s: &Session, code: &str, client_id: &str) -> Result<T
     Ok(t)
 }
 
-/// Signs out: the refresh token is revoked on the server (best effort).
-pub async fn revoke(s: &Session, refresh_token: &str) {
-    if refresh_token.is_empty() {
-        return;
-    }
-    let _ = s.post_form("auth/revoke", &[("token", refresh_token)]).await;
+/// Signs out: the refresh token is revoked on the server. False when the server couldn't be told.
+pub async fn revoke(s: &Session, refresh_token: &str) -> bool {
+    refresh_token.is_empty() || matches!(s.post_form("auth/revoke", &[("token", refresh_token)]).await, Ok((200, _)))
 }
 
 /// Checks the token and reads the server's settings (location name, version, units).
