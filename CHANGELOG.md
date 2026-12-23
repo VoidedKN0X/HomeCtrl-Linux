@@ -4,6 +4,10 @@ What changed in each release of HomeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.HomeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.3 (2026-12-23)
+
+Forgot PIN: HomeCtrl now deletes your servers, their sign-in and the stored pages before it turns the app lock off, also when it is stopped halfway, and it asks twice.
+
 ## v1.1.2 (2026-12-23)
 
 Fixed: at large text, the German page for adding a server was wider than the screen.
