@@ -238,14 +238,23 @@ pub fn entry_row(title: &str, text: &str) -> adw::EntryRow {
 
 // ---------------------------------------------------------------- buttons
 
+/// A long text (German, large text) takes a second line instead of widening the window.
+fn wrapping(b: gtk::Button) -> gtk::Button {
+    if let Some(l) = b.child().and_downcast::<gtk::Label>() {
+        l.set_wrap(true);
+        l.set_justify(gtk::Justification::Center);
+    }
+    b
+}
+
 /// The main call to action: the strong pill (CtrlButton).
 pub fn strong_button(text: &str) -> gtk::Button {
-    gtk::Button::builder().label(text).css_classes(["strong"]).build()
+    wrapping(gtk::Button::builder().label(text).css_classes(["strong"]).build())
 }
 
 /// The secondary pill with a border (CtrlSecondaryButton).
 pub fn secondary_button(text: &str) -> gtk::Button {
-    gtk::Button::builder().label(text).css_classes(["secondary"]).build()
+    wrapping(gtk::Button::builder().label(text).css_classes(["secondary"]).build())
 }
 
 pub fn icon_label_button(icon: &str, text: &str, classes: &[&str]) -> gtk::Button {
