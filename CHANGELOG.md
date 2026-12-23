@@ -4,6 +4,10 @@ What changed in each release of HomeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.HomeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.2 (2026-12-23)
+
+Fixed: at large text, the German page for adding a server was wider than the screen.
+
 ## v1.1.1 (2026-12-22)
 
 when the server or a service in front of it (Cloudflare, a proxy) answers with an error, HomeCtrl's error page now shows the error number and which address was used, with a button to open that address in the browser. Pages are no longer fetched ahead of time, which Cloudflare answers with error 503, and such an answer can never replace the page you are looking at.
