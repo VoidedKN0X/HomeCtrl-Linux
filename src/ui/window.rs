@@ -98,6 +98,11 @@ impl Window {
     pub fn toast(&self, t: &str) {
         let toast = adw::Toast::new(&gtk::glib::markup_escape_text(t));
         toast.set_timeout(4);
+        // A long message goes on a second line instead of being cut off.
+        if t.chars().count() > 38 {
+            toast.set_custom_title(Some(&gtk::Label::builder().label(t).wrap(true).xalign(0.0).css_classes(["heading"]).build()));
+            toast.set_timeout(6);
+        }
         self.0.toasts.add_toast(toast);
     }
     /// Shows the active server's pages while the window is on screen and unlocked.

@@ -19,6 +19,7 @@ headerbar { min-height: 56px; box-shadow: none; }
 .ctrl-label { font-family: monospace; font-size: 8.25pt; letter-spacing: 0.06em; color: var(--ctrl-muted); }
 .ctrl-label.strong { font-weight: 600; color: var(--window-fg-color); }
 .meta { font-family: monospace; font-size: 9pt; color: var(--ctrl-muted); }
+.footer-badges { font-weight: 700; font-size: 0.75em; letter-spacing: 1.5px; color: var(--ctrl-muted); }
 .title-row { font-weight: 600; font-size: 13.5pt; }
 .big-number { font-size: 42pt; font-weight: 700; letter-spacing: -0.04em; }
 .big-unit { font-size: 16.5pt; font-weight: 600; color: var(--ctrl-muted); }

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Settings: the look (theme), privacy and security (app lock with PIN and fingerprint, private
-//! notifications, colour from wallpaper), opening homectrl:// links, and
-//! the language.
+//! notifications, colour from wallpaper), saving and restoring these settings, opening homectrl://
+//! links, and the language.
 
 use adw::prelude::*;
 use gtk::gio;
 
+use crate::data::backup::{self, BackupError};
 use crate::data::{lock, prefs};
 use crate::i18n::{f, t};
 use crate::rt;
@@ -72,6 +73,16 @@ fn build(win: &Window, col: &gtk::Box) {
         crate::theme::apply(p.theme_key());
     }));
     col.append(&g.root);
+
+    // Run in the background: notifications and sensors after the window closes, and at login.
+    let g = widgets::Group::new(Some(t("Background")));
+    g.add(&widgets::switch_row(t("Run in the background"), Some(t("Keeps HomeCtrl running after you close it and starts it when you log in, for the notifications and sensors you turned on for a server. When off, they only work while HomeCtrl is open.")), Some("system-run-symbolic"), p.run_in_background, |on| {
+        prefs::update(|p| p.run_in_background = on);
+        crate::notify::apply();
+    }));
+    col.append(&g.root);
+
+    backup_group(win, col);
 
     // Privacy and security.
     let g = widgets::Group::new(Some(t("Privacy and security"))).with_footer(t("HomeCtrl has no analytics or tracking. It only connects to the Home Assistant servers you add."));
@@ -159,14 +170,6 @@ fn build(win: &Window, col: &gtk::Box) {
     }));
     col.append(&g.root);
 
-    // Run in the background: notifications and sensors after the window closes, and at login.
-    let g = widgets::Group::new(Some(t("Background")));
-    g.add(&widgets::switch_row(t("Run in the background"), Some(t("Keeps HomeCtrl running after you close it and starts it when you log in, for the notifications and sensors you turned on for a server. When off, they only work while HomeCtrl is open.")), Some("system-run-symbolic"), p.run_in_background, |on| {
-        prefs::update(|p| p.run_in_background = on);
-        crate::notify::apply();
-    }));
-    col.append(&g.root);
-
     // Default apps: homectrl:// links (desktop actions, other apps).
     let g = widgets::Group::new(Some(t("Default apps")));
     let r = widgets::row(t("Open homectrl:// links"), Some(if is_default() { t("HomeCtrl opens them") } else { t("Tap to let HomeCtrl open them") }), Some("send-to-symbolic"));
@@ -196,4 +199,56 @@ fn build(win: &Window, col: &gtk::Box) {
     };
     g.add(&widgets::row(t("Language"), Some(lang), Some("preferences-desktop-locale-symbolic")));
     col.append(&g.root);
+}
+
+/// Save the settings to a file you pick, and restore them from one (the same file as on Android).
+fn backup_group(win: &Window, col: &gtk::Box) {
+    let g = widgets::Group::new(Some(t("Back up and restore"))).with_footer(t("Only HomeCtrl's settings go in the file: no servers, no sign-in, no PIN and no keys."));
+    let w = win.clone();
+    g.add(&widgets::button_row(t("Save settings to a file"), Some(t("Home, appearance and privacy options")), Some("homectrl-download-symbolic"), move || {
+        crate::ui::lock::expect_return();
+        let now = gtk::glib::DateTime::now_local().ok();
+        let day = now.as_ref().and_then(|d| d.format("%Y-%m-%d").ok()).map(|s| s.to_string()).unwrap_or_default();
+        let d = gtk::FileDialog::builder().initial_name(format!("homectrl-settings-{day}.json")).modal(true).build();
+        let w2 = w.clone();
+        d.save(Some(w.widget()), gio::Cancellable::NONE, move |res| {
+            let Ok(file) = res else { return };
+            let now = gtk::glib::DateTime::now_local().ok().and_then(|d| d.format_iso8601().ok()).map(|s| s.to_string()).unwrap_or_default();
+            let text = backup::export(&prefs::load(), &now);
+            // Replaces the file as a whole: a full disk never leaves half a file behind.
+            let ok = file.replace_contents(text.as_bytes(), None, false, gio::FileCreateFlags::NONE, gio::Cancellable::NONE).is_ok();
+            w2.toast(if ok { t("Settings saved") } else { t("Couldn't save the file") });
+        });
+    }));
+    let (w, c2) = (win.clone(), col.clone());
+    g.add(&widgets::button_row(t("Restore settings from a file"), Some(t("Shows what will be replaced first")), Some("homectrl-upload-symbolic"), move || {
+        crate::ui::lock::expect_return();
+        let d = gtk::FileDialog::builder().modal(true).build();
+        let (w2, c3) = (w.clone(), c2.clone());
+        d.open(Some(w.widget()), gio::Cancellable::NONE, move |res| {
+            let Ok(file) = res else { return };
+            let size = file.query_info("standard::size", gio::FileQueryInfoFlags::NONE, gio::Cancellable::NONE).map(|i| i.size()).unwrap_or(i64::MAX);
+            let bytes = if size > backup::MAX_BYTES { None } else { file.load_contents(gio::Cancellable::NONE).ok().map(|(b, _)| b.to_vec()) };
+            match bytes.ok_or(BackupError::NotValid).and_then(|b| backup::parse(&String::from_utf8_lossy(&b))) {
+                Ok(b) => restore_question(&w2, &c3, b),
+                Err(BackupError::TooNew) => w2.toast(t("This file is from a newer HomeCtrl. Update the app first.")),
+                Err(BackupError::NotValid) => w2.toast(t("This isn't a HomeCtrl settings file")),
+            }
+        });
+    }));
+    col.append(&g.root);
+}
+
+fn restore_question(win: &Window, col: &gtk::Box, b: backup::Backup) {
+    let when: String = b.created_at.clone().unwrap_or_else(|| "?".into()).chars().take(10).collect();
+    let body = f("Saved on {date}.\n\nThis replaces your Home settings and appearance.\n\nPrivacy settings can only get stricter: the file can make Lock again sooner or turn private notifications on, never the other way round. Your servers, the app lock and your PIN don't change.", &[("date", &when)]);
+    let (w, c2) = (win.clone(), col.clone());
+    widgets::confirm(win, t("Restore these settings?"), Some(&body), t("Restore"), false, move || {
+        let p = prefs::update(|p| *p = backup::apply(&b, p));
+        crate::theme::apply(p.theme_key());
+        crate::theme::set_options(p.wallpaper_colour, false);
+        crate::notify::apply();
+        rebuild(&w, &c2);
+        w.toast(t("Settings restored"));
+    });
 }

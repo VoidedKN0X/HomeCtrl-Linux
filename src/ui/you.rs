@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! You: who you are signed in as, the server in use and how it's reached, your servers (switch,
-//! add, set up), and the way to Settings and Home Assistant's notifications.
+//! add, set up), the way to Settings, and the About section every Ctrl app ends with.
 
 use adw::prelude::*;
 
@@ -8,6 +8,11 @@ use crate::data::servers;
 use crate::i18n::{f, t};
 use crate::ui::widgets;
 use crate::ui::window::Window;
+
+const SPONSOR_URL: &str = "https://github.com/sponsors/VoidedKN0X";
+const REPO_URL: &str = "https://github.com/VoidedKN0X/HomeCtrl-Linux";
+const ISSUES_URL: &str = "https://github.com/VoidedKN0X/HomeCtrl-Linux/issues";
+const LICENCE_URL: &str = "https://www.gnu.org/licenses/gpl-3.0.html";
 
 pub fn open(win: &Window) {
     let col = widgets::column();
@@ -109,23 +114,34 @@ pub fn open(win: &Window) {
         let w = win.clone();
         more.add(&widgets::nav_row(t("Settings"), Some(t("Look, app lock, privacy")), Some("emblem-system-symbolic"), move || crate::ui::settings::open(&w)));
     }
-    {
-        let w = win.clone();
-        more.add(&widgets::nav_row(t("About HomeCtrl"), Some(&format!("{} {}", t("Version"), env!("CARGO_PKG_VERSION"))), Some("dialog-information-symbolic"), move || about(&w)));
-    }
     col.append(&more.root);
+    // About.
+    let g = widgets::Group::new(Some(t("About")));
+    let w = win.clone();
+    g.add(&widgets::nav_row(t("Report a bug"), Some(t("Found a problem or have an idea? Open an issue on GitHub")), Some("homectrl-bug-symbolic"), move || open_uri(&w, ISSUES_URL)));
+    let w = win.clone();
+    g.add(&widgets::nav_row(t("Source code"), Some("github.com/VoidedKN0X/HomeCtrl-Linux"), Some("homectrl-code-symbolic"), move || open_uri(&w, REPO_URL)));
+    let w = win.clone();
+    let lic = widgets::button_row(t("Licence"), Some(t("GNU General Public License v3.0")), Some("homectrl-gavel-symbolic"), move || open_uri(&w, LICENCE_URL));
+    lic.add_suffix(&gtk::Label::builder().label("GPL-3.0").css_classes(["meta"]).build());
+    g.add(&lic);
+    col.append(&g.root);
+    // Support, and which version this is.
+    let foot = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    foot.add_css_class("card-margin");
+    foot.set_margin_top(18);
+    let b = widgets::icon_label_button("homectrl-heart-symbolic", t("Support HomeCtrl"), &["strong"]);
+    let w = win.clone();
+    b.connect_clicked(move |_| open_uri(&w, SPONSOR_URL));
+    foot.append(&b);
+    foot.append(&gtk::Label::builder().label(t("Google-free · Telemetry-free · arm64").to_uppercase()).justify(gtk::Justification::Center).wrap(true).css_classes(["footer-badges"]).build());
+    foot.append(&gtk::Label::builder().label(format!("HomeCtrl {} · VKNXWorks", env!("CARGO_PKG_VERSION"))).justify(gtk::Justification::Center).wrap(true).css_classes(["meta"]).build());
+    col.append(&foot);
     let (page, _) = widgets::page(t("You"), None, &widgets::scroll(&col));
     win.push(&page);
 }
 
-fn about(win: &Window) {
-    let a = adw::AboutDialog::builder()
-        .application_name("HomeCtrl")
-        .application_icon(crate::APP_ICON)
-        .version(env!("CARGO_PKG_VERSION"))
-        .developer_name("VKNXWorks")
-        .license_type(gtk::License::Gpl30Only)
-        .comments(t("A native Home Assistant app for Linux phones, part of the Ctrl series."))
-        .build();
-    a.present(Some(win.widget()));
+fn open_uri(win: &Window, uri: &str) {
+    crate::ui::lock::expect_return();
+    gtk::UriLauncher::new(uri).launch(Some(win.widget()), gtk::gio::Cancellable::NONE, |_| {});
 }

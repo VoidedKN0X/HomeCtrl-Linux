@@ -5,5 +5,11 @@
     <file alias="icons/256x256/apps/com.vknxworks.HomeCtrl.png">icons/com.vknxworks.HomeCtrl.png</file>
     <file alias="icons/scalable/actions/homectrl-automation-symbolic.svg">icons/scalable/actions/homectrl-automation-symbolic.svg</file>
     <file alias="icons/scalable/actions/homectrl-phone-symbolic.svg">icons/scalable/actions/homectrl-phone-symbolic.svg</file>
+    <file alias="icons/scalable/actions/homectrl-bug-symbolic.svg">icons/scalable/actions/homectrl-bug-symbolic.svg</file>
+    <file alias="icons/scalable/actions/homectrl-heart-symbolic.svg">icons/scalable/actions/homectrl-heart-symbolic.svg</file>
+    <file alias="icons/scalable/actions/homectrl-code-symbolic.svg">icons/scalable/actions/homectrl-code-symbolic.svg</file>
+    <file alias="icons/scalable/actions/homectrl-gavel-symbolic.svg">icons/scalable/actions/homectrl-gavel-symbolic.svg</file>
+    <file alias="icons/scalable/actions/homectrl-download-symbolic.svg">icons/scalable/actions/homectrl-download-symbolic.svg</file>
+    <file alias="icons/scalable/actions/homectrl-upload-symbolic.svg">icons/scalable/actions/homectrl-upload-symbolic.svg</file>
   </gresource>
 </gresources>
