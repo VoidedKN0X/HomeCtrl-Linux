@@ -55,6 +55,12 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.1.7" date="2026-12-24">
+      <description>
+        <p>HomeCtrl tries all addresses a server name has side by side, so one that doesn't answer no longer holds up the others.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/HomeCtrl-Linux/releases/tag/v1.1.7</url>
+    </release>
     <release version="1.1.6" date="2026-12-24">
       <description>
         <p>When this phone's keyring is slow or doesn't answer, HomeCtrl says so, waits for it and goes on by itself. It never registers itself again with your Home Assistant because of that.</p>

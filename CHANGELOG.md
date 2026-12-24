@@ -4,6 +4,13 @@ What changed in each release of HomeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.HomeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.7 (2026-12-24)
+
+HomeCtrl tries all addresses a server name has side by side, so one that doesn't answer no longer holds up the others.
+Fixed: when "Sign in again" can't be saved, the server you had stays, and HomeCtrl says what went wrong. It no longer stands still while this phone's keyring is slow, and a full storage is noticed.
+Fixed: the app lock now covers everything of HomeCtrl, open dialogs included. After unlocking, what was open and typed is still there.
+Fixed: opening a menu no longer counts as leaving the app, so it doesn't lock HomeCtrl.
+
 ## v1.1.6 (2026-12-24)
 
 when this phone's keyring is slow or doesn't answer, HomeCtrl says so, waits for it and goes on by itself. It never registers itself again with your Home Assistant because of that.
