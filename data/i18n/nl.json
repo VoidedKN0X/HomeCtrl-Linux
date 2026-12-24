@@ -1,4 +1,9 @@
 {
+"The key to your sign-in is gone from this phone's keyring. Sign out of this server and sign in again.": "De sleutel van je aanmelding is weg uit de sleutelbos van deze telefoon. Meld je af bij deze server en meld je opnieuw aan.",
+"This phone's keyring isn't answering, so your sign-in can't be read now.": "De sleutelbos van deze telefoon antwoordt niet, dus je aanmelding kan nu niet worden gelezen.",
+"This phone's keyring didn't answer, so the lock is still on. Try again.": "De sleutelbos van deze telefoon antwoordde niet, dus de vergrendeling staat nog aan. Probeer het opnieuw.",
+"What this phone kept to check your PIN with is gone, so no PIN can be checked. Your PIN isn't wrong. \"Forgot PIN?\" starts over.": "Wat deze telefoon bewaarde om je pincode mee te controleren is weg, dus geen enkele pincode kan nog worden gecontroleerd. Je pincode is niet fout. Met \"Pincode vergeten?\" begin je opnieuw.",
+"This phone's keyring didn't answer, so the PIN couldn't be checked. Try again.": "De sleutelbos van deze telefoon antwoordde niet, dus de pincode kon niet worden gecontroleerd. Probeer het opnieuw.",
 "A fingerprint was added or removed. Unlock with your PIN, then turn fingerprint unlock on again.": "Er werd een vingerafdruk toegevoegd of verwijderd. Ontgrendel met je pincode en zet ontgrendelen met vingerafdruk daarna opnieuw aan.",
 "Access token": "Toegangstoken",
 "Add Home Assistant server": "Home Assistant-server toevoegen",

@@ -264,7 +264,8 @@ fn resubscribe(id: &str) {
 
 /// Registers this phone with server `id` when it isn't yet.
 pub async fn ensure_registration(id: &str) -> Result<servers::Registration, ApiError> {
-    if let Some(r) = servers::registration(id) {
+    // (One that can't be read now isn't replaced by a new one.)
+    if let Some(r) = servers::saved_registration(id).map_err(ApiError::from)? {
         return Ok(r);
     }
     let s = servers::get(id).ok_or(ApiError::NoAddress)?;

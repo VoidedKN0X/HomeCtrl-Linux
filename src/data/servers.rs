@@ -216,9 +216,11 @@ fn unseal(v: &str) -> anyhow::Result<String> {
     if lock::is_sealed(v) {
         return lock::open(v).ok_or_else(|| anyhow::Error::new(Locked));
     }
-    let p = keys::decrypt_secret(v);
-    anyhow::ensure!(!p.is_empty(), "{}", crate::i18n::t("Couldn't open the keyring to keep your sign-in safe."));
-    Ok(p)
+    match keys::decrypt_secret(v) {
+        Ok(Some(p)) if !p.is_empty() => Ok(p),
+        Ok(_) => anyhow::bail!("{}", crate::i18n::t("The key to your sign-in is gone from this phone's keyring. Sign out of this server and sign in again.")),
+        Err(()) => anyhow::bail!("{}", crate::i18n::t("This phone's keyring isn't answering, so your sign-in can't be read now.")),
+    }
 }
 
 pub fn tokens(id: &str) -> anyhow::Result<Tokens> {
@@ -240,11 +242,13 @@ pub fn set_tokens(id: &str, t: &Tokens) -> anyhow::Result<()> {
 }
 
 pub fn registration(id: &str) -> Option<Registration> {
-    let s = get(id)?;
-    if s.registration.is_empty() {
-        return None;
-    }
-    unseal(&s.registration).ok().and_then(|p| serde_json::from_str(&p).ok())
+    saved_registration(id).ok().flatten()
+}
+
+/// The registration; Ok(None) when there is none. Err: there is one, but it can't be read now.
+pub fn saved_registration(id: &str) -> anyhow::Result<Option<Registration>> {
+    let Some(s) = get(id).filter(|s| !s.registration.is_empty()) else { return Ok(None) };
+    Ok(serde_json::from_str(&unseal(&s.registration)?).ok())
 }
 
 pub fn set_registration(id: &str, r: Option<&Registration>) -> anyhow::Result<()> {

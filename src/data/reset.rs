@@ -104,7 +104,10 @@ pub fn finish() {
         return;
     }
     test_kill("erased");
-    lock::disable();
+    if !lock::disable() {
+        FAILED.store(true, Ordering::SeqCst);
+        return;
+    }
     let _ = std::fs::remove_file(prefs::dir().join("settings.json"));
     NOTICE.store(said != SIGNED_OUT, Ordering::SeqCst);
     test_kill("unlocked");
