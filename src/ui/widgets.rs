@@ -213,7 +213,7 @@ pub fn switch_row(title: &str, subtitle: Option<&str>, icon: Option<&str>, activ
 pub fn choice_row<T: Clone + PartialEq + 'static>(win: &Window, title: &str, icon: Option<&str>, options: Vec<(T, String)>, selected: T, on: impl Fn(T) + 'static) -> adw::ActionRow {
     let current = options.iter().find(|(v, _)| *v == selected).map(|(_, l)| l.clone()).unwrap_or_default();
     let r = row(title, None, icon);
-    let value = gtk::Label::builder().label(&current).css_classes(["meta"]).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(14).build();
+    let value = gtk::Label::builder().label(&current).css_classes(["meta"]).wrap(true).justify(gtk::Justification::Right).xalign(1.0).max_width_chars(14).build();
     r.add_suffix(&value);
     r.add_suffix(&gtk::Image::builder().icon_name("go-next-symbolic").css_classes(["dim-label"]).build());
     r.set_activatable(true);

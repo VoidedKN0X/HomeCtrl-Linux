@@ -251,9 +251,11 @@ pub fn open(win: &Window, existing: Option<&str>) {
     };
     // Saves the signed-in server and shows it.
     let finish = {
-        let (w, show) = (win.clone(), show.clone());
+        let (w, show, busy) = (win.clone(), show.clone(), busy.clone());
         move |draft: Server, tokens: Tokens, session: Rc<Session>| {
-            let (w, show) = (w.clone(), show.clone());
+            let (w, show, busy) = (w.clone(), show.clone(), busy.clone());
+            busy(true, false);
+            show(t("Signing in…"), "info");
             rt::spawn_local(async move {
                 let s2 = session.clone();
                 let cfg = {
@@ -272,12 +274,20 @@ pub fn open(win: &Window, existing: Option<&str>) {
                             s.name = cfg["location_name"].as_str().unwrap_or("").to_string();
                         }
                         s.ha_version = cfg["version"].as_str().unwrap_or("").to_string();
-                        s.secret.clear();
-                        // A new sign-in starts without the old session's leftovers.
-                        servers::save(&s);
-                        if let Err(e) = servers::set_tokens(&s.id, &tokens) {
-                            servers::remove(&s.id);
-                            show(&crate::ui::util::humanize(&e), "error");
+                        // A new sign-in starts without the old session's leftovers. Sealed first: when the
+                        // keyring doesn't work, a server that was already here stays as it is.
+                        let (s2, tk) = (s.clone(), tokens.clone());
+                        let sealed = rt::run(async move { tokio::task::spawn_blocking(move || servers::seal_tokens(&s2, &tk)).await.map_err(|e| anyhow::anyhow!("{e}")).and_then(|r| r) }).await;
+                        busy(false, false);
+                        match sealed {
+                            Ok(v) => s.secret = v,
+                            Err(e) => {
+                                show(&crate::ui::util::humanize(&e), "error");
+                                return;
+                            }
+                        }
+                        if !servers::save_signed_in(&s) {
+                            show(t("Couldn't save your sign-in. Is the phone's storage full?"), "error");
                             return;
                         }
                         servers::reload();
@@ -291,7 +301,10 @@ pub fn open(win: &Window, existing: Option<&str>) {
                         w.toast(&f("Signed in to {name}", &[("name", &s.title())]));
                         w.nav().pop_to_tag("home");
                     }
-                    Err(e) => show(&e.message(), "error"),
+                    Err(e) => {
+                        busy(false, false);
+                        show(&e.message(), "error");
+                    }
                 }
             });
         }

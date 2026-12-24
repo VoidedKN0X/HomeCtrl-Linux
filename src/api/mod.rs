@@ -4,6 +4,7 @@
 //! out) and its pinned certificate. The token only goes to that server: a redirect to another host
 //! is refused. Answers are size-limited, so a broken server can't fill the phone's memory.
 
+pub mod dial;
 pub mod ha;
 pub mod tls;
 pub mod ws;
@@ -36,6 +37,10 @@ pub enum ApiError {
     Timeout,
     Tls(String),
     Network,
+    /// The phone has no route there (IPv6 or a VPN that leads nowhere).
+    NoRoute,
+    /// Reset or closed halfway.
+    Broken,
     TooLarge,
     RedirectRefused(String),
     Locked,
@@ -71,6 +76,8 @@ impl ApiError {
             ApiError::Timeout => t("The server took too long to answer.").into(),
             ApiError::Tls(m) => f("Secure connection failed: {reason}", &[("reason", m)]),
             ApiError::Network => t("Network error").into(),
+            ApiError::NoRoute => t("There's no way to the server on this connection. Check the network, and your VPN if you use one.").into(),
+            ApiError::Broken => t("The connection to the server was broken off.").into(),
             ApiError::TooLarge => t("The server sent an unexpectedly large answer, so HomeCtrl didn't read it.").into(),
             ApiError::RedirectRefused(h) => f("Refused to send this request on to another server ({host}).", &[("host", h)]),
             ApiError::Locked => t("HomeCtrl is locked. Unlock it and try again.").into(),
@@ -104,14 +111,34 @@ impl ApiError {
             if text.contains("timed out") {
                 return ApiError::Timeout;
             }
+            if text.contains("network is unreachable") || text.contains("no route to host") || text.contains("host is unreachable") {
+                return ApiError::NoRoute;
+            }
+            if text.contains("connection reset") || text.contains("broken pipe") || text.contains("connection closed before") || text.contains("unexpected eof") {
+                return ApiError::Broken;
+            }
             cur = c.source();
         }
         ApiError::Network
     }
 
+    pub fn from_io(e: &std::io::Error) -> ApiError {
+        use std::io::ErrorKind as K;
+        match e.kind() {
+            K::ConnectionRefused => ApiError::Refused,
+            K::TimedOut => ApiError::Timeout,
+            K::NetworkUnreachable | K::HostUnreachable | K::AddrNotAvailable => ApiError::NoRoute,
+            K::ConnectionReset | K::ConnectionAborted | K::BrokenPipe | K::UnexpectedEof => ApiError::Broken,
+            K::NotFound => ApiError::UnknownHost,
+            // What the resolver says has no kind of its own.
+            _ if e.to_string().contains("lookup") => ApiError::UnknownHost,
+            _ => ApiError::Network,
+        }
+    }
+
     /// Worth trying the other address (the server can't be reached on this one).
     pub fn unreachable(&self) -> bool {
-        matches!(self, ApiError::UnknownHost | ApiError::Refused | ApiError::Timeout | ApiError::Network)
+        matches!(self, ApiError::UnknownHost | ApiError::Refused | ApiError::Timeout | ApiError::Network | ApiError::NoRoute | ApiError::Broken)
     }
 }
 

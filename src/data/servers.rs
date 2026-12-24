@@ -239,6 +239,36 @@ pub fn tokens(id: &str) -> anyhow::Result<Tokens> {
     Ok(serde_json::from_str(&plain).unwrap_or_default())
 }
 
+/// The sign-in `t` sealed for `s`. It asks the keyring, so not on the main thread; nothing is changed yet.
+pub fn seal_tokens(s: &Server, t: &Tokens) -> anyhow::Result<String> {
+    seal_for(s, &serde_json::to_string(t)?)
+}
+
+/// Saves a server with its sealed sign-in in one go. false: it isn't on disk (full), and the list is as it was.
+pub fn save_signed_in(s: &Server) -> bool {
+    let saved = with(|l| {
+        let before = l.clone();
+        match l.iter_mut().find(|x| x.id == s.id) {
+            Some(x) => *x = s.clone(),
+            None => l.push(s.clone()),
+        }
+        write(l);
+        let ok = holds(&read(), s);
+        if !ok {
+            *l = before;
+        }
+        ok
+    });
+    if saved {
+        changed();
+    }
+    saved
+}
+
+fn holds(on_disk: &[Server], s: &Server) -> bool {
+    on_disk.iter().any(|x| x.id == s.id && x.secret == s.secret)
+}
+
 pub fn set_tokens(id: &str, t: &Tokens) -> anyhow::Result<()> {
     let s = get(id).ok_or_else(|| anyhow::anyhow!("no server"))?;
     let sealed = seal_for(&s, &serde_json::to_string(t)?)?;

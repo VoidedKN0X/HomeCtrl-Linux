@@ -36,7 +36,7 @@ fn io_err(e: std::io::Error) -> ApiError {
     if let Some(t) = e.get_ref().and_then(|inner| super::tls_problem(inner)) {
         return t;
     }
-    ApiError::Network
+    ApiError::from_io(&e)
 }
 
 /// Opens a WebSocket at `u` (an http(s) address), trusting `pin` too when set.
@@ -45,16 +45,14 @@ pub async fn connect(mut u: url::Url, pin: Option<String>) -> Result<(Reader, Wr
     let headers: Vec<(String, String)> = vec![];
     let host = u.host_str().ok_or(ApiError::Network)?.trim_matches(|c| c == '[' || c == ']').to_string();
     let port = u.port_or_known_default().unwrap_or(if https { 443 } else { 80 });
-    let tcp = tokio::time::timeout(std::time::Duration::from_secs(15), tokio::net::TcpStream::connect((host.as_str(), port)))
-        .await
-        .map_err(|_| ApiError::Timeout)?
-        .map_err(|e| if e.kind() == std::io::ErrorKind::ConnectionRefused { ApiError::Refused } else { ApiError::Network })?;
+    let limit = std::time::Duration::from_secs(15);
+    let tcp = super::dial::connect(&host, port, limit).await.map_err(|e| ApiError::from_io(&e))?;
     let _ = tcp.set_nodelay(true);
     let mut stream: Box<dyn Stream> = if https {
         let cfg = super::tls::client_config(pin);
         let connector = tokio_rustls::TlsConnector::from(Arc::new(cfg));
         let name = rustls::pki_types::ServerName::try_from(host.clone()).map_err(|_| ApiError::Network)?;
-        Box::new(connector.connect(name, tcp).await.map_err(io_err)?)
+        Box::new(tokio::time::timeout(limit, connector.connect(name, tcp)).await.map_err(|_| ApiError::Timeout)?.map_err(io_err)?)
     } else {
         Box::new(tcp)
     };
