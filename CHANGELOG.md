@@ -4,6 +4,13 @@ What changed in each release of HomeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.HomeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.6 (2026-12-24)
+
+when this phone's keyring is slow or doesn't answer, HomeCtrl says so, waits for it and goes on by itself. It never registers itself again with your Home Assistant because of that.
+Fixed: a PIN that couldn't be checked no longer counts as a wrong one, and the app says so.
+Fixed: turning the app lock off only happens when your sign-ins can be read without it.
+Fixed: the wait after wrong PINs goes on while the app is closed, and doesn't start again.
+
 ## v1.1.5 (2026-12-24)
 
 save your settings to a file and restore them, also from HomeCtrl on Android (never your servers, sign-in or PIN). The You page now has Report a bug, Source code, Licence and Support. Long messages at the bottom of the screen are fully readable.

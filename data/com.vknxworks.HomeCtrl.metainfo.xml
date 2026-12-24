@@ -55,6 +55,12 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.1.6" date="2026-12-24">
+      <description>
+        <p>When this phone's keyring is slow or doesn't answer, HomeCtrl says so, waits for it and goes on by itself. It never registers itself again with your Home Assistant because of that.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/HomeCtrl-Linux/releases/tag/v1.1.6</url>
+    </release>
     <release version="1.1.5" date="2026-12-24">
       <description>
         <p>Save your settings to a file and restore them, also from HomeCtrl on Android (never your servers, sign-in or PIN). The You page now has Report a bug, Source code, Licence and Support. Long messages at the bottom of the screen are fully readable.</p>
