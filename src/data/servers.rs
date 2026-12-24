@@ -110,6 +110,16 @@ impl std::fmt::Display for Locked {
 }
 impl std::error::Error for Locked {}
 
+/// The keyring didn't answer, so the sign-in can't be read now: not signed out, and asked again.
+#[derive(Debug)]
+pub struct Silent;
+impl std::fmt::Display for Silent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(crate::i18n::t("This phone's keyring isn't answering, so your sign-in can't be read now."))
+    }
+}
+impl std::error::Error for Silent {}
+
 static LIST: Mutex<Option<Vec<Server>>> = Mutex::new(None);
 
 fn path() -> std::path::PathBuf {
@@ -219,7 +229,7 @@ fn unseal(v: &str) -> anyhow::Result<String> {
     match keys::decrypt_secret(v) {
         Ok(Some(p)) if !p.is_empty() => Ok(p),
         Ok(_) => anyhow::bail!("{}", crate::i18n::t("The key to your sign-in is gone from this phone's keyring. Sign out of this server and sign in again.")),
-        Err(()) => anyhow::bail!("{}", crate::i18n::t("This phone's keyring isn't answering, so your sign-in can't be read now.")),
+        Err(()) => Err(anyhow::Error::new(Silent)),
     }
 }
 
@@ -298,6 +308,8 @@ pub fn unseal_all() -> anyhow::Result<()> {
             write(l);
         });
     }
+    // Looked at on disk: not written (disk full), the lock's key is still needed.
+    anyhow::ensure!(!read().iter().any(|s| lock::is_sealed(&s.secret) || lock::is_sealed(&s.registration)), "still sealed");
     Ok(())
 }
 

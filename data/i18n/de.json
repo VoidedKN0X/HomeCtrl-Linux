@@ -1,4 +1,6 @@
 {
+"Your sign-in can't be read now": "Deine Anmeldung kann gerade nicht gelesen werden",
+"This phone's keyring isn't answering, and it keeps your sign-in. You're not signed out: HomeCtrl goes on by itself when the keyring answers.": "Der Schlüsselbund dieses Telefons antwortet nicht, und er verwahrt deine Anmeldung. Du bist nicht abgemeldet: HomeCtrl macht von selbst weiter, sobald der Schlüsselbund antwortet.",
 "The key to your sign-in is gone from this phone's keyring. Sign out of this server and sign in again.": "Der Schlüssel zu deiner Anmeldung fehlt im Schlüsselbund dieses Telefons. Melde dich bei diesem Server ab und wieder an.",
 "This phone's keyring isn't answering, so your sign-in can't be read now.": "Der Schlüsselbund dieses Telefons antwortet nicht, daher kann deine Anmeldung gerade nicht gelesen werden.",
 "This phone's keyring didn't answer, so the lock is still on. Try again.": "Der Schlüsselbund dieses Telefons hat nicht geantwortet, daher ist die Sperre noch an. Versuche es erneut.",

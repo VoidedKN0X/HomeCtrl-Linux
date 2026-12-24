@@ -1,4 +1,6 @@
 {
+"Your sign-in can't be read now": "Votre connexion ne peut pas être lue pour le moment",
+"This phone's keyring isn't answering, and it keeps your sign-in. You're not signed out: HomeCtrl goes on by itself when the keyring answers.": "Le trousseau de clés de ce téléphone ne répond pas, or il garde votre connexion. Vous n'êtes pas déconnecté : HomeCtrl reprend dès que le trousseau répond.",
 "The key to your sign-in is gone from this phone's keyring. Sign out of this server and sign in again.": "La clé de votre connexion a disparu du trousseau de ce téléphone. Déconnectez-vous de ce serveur, puis reconnectez-vous.",
 "This phone's keyring isn't answering, so your sign-in can't be read now.": "Le trousseau de clés de ce téléphone ne répond pas, votre connexion ne peut donc pas être lue pour le moment.",
 "This phone's keyring didn't answer, so the lock is still on. Try again.": "Le trousseau de clés de ce téléphone n'a pas répondu, le verrouillage est donc toujours actif. Réessayez.",

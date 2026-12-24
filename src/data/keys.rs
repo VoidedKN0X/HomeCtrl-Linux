@@ -30,6 +30,20 @@ fn label(kind: &str) -> String {
 /// the keyring. Err: it didn't answer or refused, or not within `wait`; then nothing is known
 /// about the item.
 fn ask(kind: &'static str, what: Secret, wait: Duration) -> Result<Option<Vec<u8>>, ()> {
+    ASKING.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let r = ask_now(kind, what, wait);
+    ASKING.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    r
+}
+
+static ASKING: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// A keyring request is waiting for its answer right now.
+pub fn asking() -> bool {
+    ASKING.load(std::sync::atomic::Ordering::SeqCst) > 0
+}
+
+fn ask_now(kind: &'static str, what: Secret, wait: Duration) -> Result<Option<Vec<u8>>, ()> {
     std::thread::spawn(move || {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|_| ())?;
         rt.block_on(async { tokio::time::timeout(wait, guard::keyring(crate::app_id(), kind, what)).await.map_err(|_| ())? })

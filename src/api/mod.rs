@@ -39,6 +39,8 @@ pub enum ApiError {
     TooLarge,
     RedirectRefused(String),
     Locked,
+    /// The keyring didn't answer: the sign-in can't be read now.
+    Silent,
     NoAddress,
     Message(String),
     /// An error result over the WebSocket API: its code ("config_not_found") and message.
@@ -72,6 +74,7 @@ impl ApiError {
             ApiError::TooLarge => t("The server sent an unexpectedly large answer, so HomeCtrl didn't read it.").into(),
             ApiError::RedirectRefused(h) => f("Refused to send this request on to another server ({host}).", &[("host", h)]),
             ApiError::Locked => t("HomeCtrl is locked. Unlock it and try again.").into(),
+            ApiError::Silent => servers::Silent.to_string(),
             ApiError::NoAddress => t("No address is set for this server.").into(),
             ApiError::Message(m) => m.clone(),
             ApiError::Ha(_, m) if !m.is_empty() => m.clone(),
@@ -139,6 +142,9 @@ impl From<anyhow::Error> for ApiError {
     fn from(e: anyhow::Error) -> Self {
         if e.downcast_ref::<servers::Locked>().is_some() {
             return ApiError::Locked;
+        }
+        if e.downcast_ref::<servers::Silent>().is_some() {
+            return ApiError::Silent;
         }
         match e.downcast::<ApiError>() {
             Ok(a) => a,

@@ -33,6 +33,8 @@ enum State {
     Loading,
     Ready,
     Failed { text: String, signed_out: bool, address: Option<String> },
+    /// The keyring doesn't answer: the page waits for its token, and it is asked for again.
+    Silent,
 }
 
 struct Shell {
@@ -58,6 +60,8 @@ struct Shell {
     on_local: Cell<bool>,
     pending: RefCell<Option<Target>>,
     locked_auth: Cell<bool>,
+    /// The page waits for its token.
+    asking: Cell<bool>,
     frozen: Cell<bool>,
     freeze_timer: RefCell<Option<glib::SourceId>>,
     ready_timer: RefCell<Option<glib::SourceId>>,
@@ -225,6 +229,7 @@ pub fn page(win: &Window) -> adw::NavigationPage {
         on_local: Cell::new(false),
         pending: RefCell::new(None),
         locked_auth: Cell::new(false),
+        asking: Cell::new(false),
         frozen: Cell::new(false),
         freeze_timer: RefCell::new(None),
         ready_timer: RefCell::new(None),
@@ -383,6 +388,15 @@ impl Shell {
         match &st {
             State::Loading => self.stack.set_visible_child_name("splash"),
             State::Ready => self.stack.set_visible_child_name("web"),
+            State::Silent => {
+                self.failed_title.set_label(t("Your sign-in can't be read now"));
+                self.failed_text.set_label(t("This phone's keyring isn't answering, and it keeps your sign-in. You're not signed out: HomeCtrl goes on by itself when the keyring answers."));
+                self.browser.set_visible(false);
+                self.failed_server.set_label("");
+                self.retry.set_visible(true);
+                self.sign_in.set_visible(false);
+                self.stack.set_visible_child_name("failed");
+            }
             State::Failed { text, signed_out, address } => {
                 self.failed_title.set_label(if *signed_out { t("Signed out") } else { t("Can't reach Home Assistant") });
                 self.failed_text.set_label(text);
@@ -401,7 +415,7 @@ impl Shell {
 
     fn show(self: &Rc<Self>, srv: &servers::Server) {
         let same = self.server.borrow().as_deref() == Some(srv.id.as_str()) && *self.origins.borrow() == web::origins(srv) && *self.pins.borrow() == srv.pins && self.view.borrow().is_some();
-        if same && !matches!(*self.state.borrow(), State::Failed { .. }) {
+        if same && !matches!(*self.state.borrow(), State::Failed { .. } | State::Silent) {
             return;
         }
         self.load(srv, !same);
@@ -884,6 +898,10 @@ impl Shell {
         let id = glib::timeout_add_seconds_local_once(secs, move || {
             if let Some(me) = me.upgrade() {
                 me.ready_timer.replace(None);
+                if me.asking.get() {
+                    // Without its token the page has nothing to show yet.
+                    return me.schedule_ready(12);
+                }
                 me.read_look();
                 me.become_ready();
             }
@@ -894,20 +912,50 @@ impl Shell {
     fn answer_auth(self: &Rc<Self>, force: bool) {
         let Some(id) = self.server.borrow().clone() else { return };
         let me = Rc::downgrade(self);
+        let Some(session) = crate::api::session(&id) else { return };
+        self.asking.set(true);
+        // Said after 6 seconds when it's the keyring that takes so long; the request goes on.
+        let (generation, weak) = (self.generation.get(), Rc::downgrade(self));
+        glib::timeout_add_seconds_local_once(6, move || {
+            if let Some(me) = weak.upgrade().filter(|m| m.generation.get() == generation && m.asking.get()) {
+                if *me.state.borrow() == State::Loading && crate::data::keys::asking() {
+                    me.set_state(State::Silent);
+                }
+            }
+        });
         rt::spawn_local(async move {
-            let Some(session) = crate::api::session(&id) else { return };
             let got = rt::run(async move {
                 session.connect_quickly().await?;
                 session.token_for_page(force).await
             })
             .await;
             let Some(me) = me.upgrade() else { return };
+            me.asking.set(matches!(got, Err(ApiError::Silent)));
             if me.server.borrow().as_deref() != Some(id.as_str()) {
                 return;
             }
             crate::debug(&format!("shell: token {}", match &got { Ok((_, secs)) => format!("handed over, valid {secs} s"), Err(e) => format!("failed: {}", e.message()) }));
             match got {
-                Ok((token, secs)) => me.run(&web::token_js(&token, secs)),
+                Ok((token, secs)) => {
+                    if *me.state.borrow() == State::Silent {
+                        me.set_state(State::Loading);
+                        me.schedule_ready(12);
+                    }
+                    me.run(&web::token_js(&token, secs));
+                }
+                // The keyring doesn't answer: the page waits here too, and it is asked again.
+                Err(ApiError::Silent) => {
+                    if *me.state.borrow() == State::Loading || !me.connected.get() {
+                        me.set_state(State::Silent);
+                    }
+                    let (generation, weak) = (me.generation.get(), Rc::downgrade(&me));
+                    glib::timeout_add_seconds_local_once(3, move || {
+                        // (Another page has asked for itself since.)
+                        if let Some(me) = weak.upgrade().filter(|m| m.generation.get() == generation) {
+                            me.answer_auth(force);
+                        }
+                    });
+                }
                 // Locked: the page waits; it gets its token after the unlock.
                 Err(ApiError::Locked) => me.locked_auth.set(true),
                 Err(e @ (ApiError::SignedOut | ApiError::Unauthorized)) => {
@@ -916,7 +964,7 @@ impl Shell {
                 }
                 Err(e) => {
                     me.run(&web::token_failed_js());
-                    if *me.state.borrow() == State::Loading {
+                    if matches!(*me.state.borrow(), State::Loading | State::Silent) {
                         let address = me.base.borrow().clone();
                         me.set_state(State::Failed { text: e.message(), signed_out: false, address });
                     }
