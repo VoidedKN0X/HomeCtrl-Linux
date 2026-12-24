@@ -14,11 +14,8 @@ pub use crate::data::away::expect_return;
 use crate::data::{away, lock, prefs, servers};
 use crate::i18n::{f, t};
 use crate::rt;
+use crate::ui::cover::{self, own};
 use crate::ui::window::Window;
-
-thread_local! {
-    static SHOWN: Cell<bool> = const { Cell::new(false) };
-}
 
 fn timeout_ms() -> Option<i64> {
     prefs::load().lock_timeout_secs().map(|s| s * 1000)
@@ -40,10 +37,17 @@ pub fn on_foreground() {
         lock_now();
     }
     away::here();
-    if lock::enabled() && !lock::is_open() && !SHOWN.with(|s| s.get())
+    if lock::enabled() && !lock::is_open()
         && let Some(w) = Window::current() {
             lock_screen(&w);
         }
+}
+
+/// The window is about to come back on the screen: the lock covers it first.
+pub fn before_showing() {
+    if lock::enabled() && lock::is_open() && away::must_lock(timeout_ms()) {
+        lock_now();
+    }
 }
 
 /// Wipes the vault key and the sign-in sessions, and covers the app.
@@ -74,8 +78,7 @@ fn unlocked(win: &Window) {
     // unseal it when notifications were turned on since.
     let _ = servers::reseal_all();
     servers::reload();
-    SHOWN.with(|s| s.set(false));
-    win.nav().pop_to_tag("home");
+    cover::hide(win.widget());
     crate::app::on_unlocked();
     for t in PENDING.with(|p| p.take()) {
         crate::ui::open_target(win, &t);
@@ -285,15 +288,9 @@ fn lockout_tick(p: &Pad, normal: &Rc<dyn Fn() -> String>) -> bool {
     }
 }
 
-/// Puts the lock screen back after the screens under it were rebuilt.
-pub fn relock(win: &Window) {
-    SHOWN.with(|s| s.set(false));
-    lock_screen(win);
-}
-
 /// The lock screen over the whole app, until the PIN or a fingerprint unlocks it.
 pub fn lock_screen(win: &Window) {
-    if SHOWN.with(|s| s.replace(true)) {
+    if cover::shown(win.widget()) {
         return;
     }
     let p = pad(t("HomeCtrl is locked"));
@@ -392,8 +389,7 @@ pub fn lock_screen(win: &Window) {
         forgot.connect_clicked(move |_| forgot_pin(&win, &p));
     }
     watch_lockout(&p, normal.clone());
-    let page = adw::NavigationPage::builder().title(t("HomeCtrl is locked")).tag("lock").can_pop(false).child(&gtk::ScrolledWindow::builder().child(&p.root).hscrollbar_policy(gtk::PolicyType::Never).build()).build();
-    win.nav().push(&page);
+    cover::show(win.widget(), &gtk::ScrolledWindow::builder().child(&p.root).hscrollbar_policy(gtk::PolicyType::Never).build());
     p.root.grab_focus();
     // Offered straight away on every lock, once the window is on screen.
     if bio {
@@ -406,7 +402,7 @@ pub fn lock_screen(win: &Window) {
 /// ([crate::data::reset]). Asked twice.
 fn forgot_pin(win: &Window, p: &Rc<Pad>) {
     let (win2, p) = (win.clone(), p.clone());
-    crate::ui::widgets::confirm(
+    own(|| crate::ui::widgets::confirm(
         win,
         t("Forgot your PIN?"),
         Some(t("The PIN can't be recovered, because it encrypts your sign-in. HomeCtrl will delete what it keeps on this phone: your Home Assistant servers and their sign-in, what their pages stored here, and its settings. Then it turns the app lock off. Nothing changes in Home Assistant itself.")),
@@ -414,7 +410,7 @@ fn forgot_pin(win: &Window, p: &Rc<Pad>) {
         true,
         move || {
             let p = p.clone();
-            crate::ui::widgets::confirm(&win2, t("Delete and reset?"), Some(t("To use HomeCtrl again you add your servers and sign in. Your phone may ask for its password first.")), t("Delete and reset"), true, move || {
+            own(|| crate::ui::widgets::confirm(&win2, t("Delete and reset?"), Some(t("To use HomeCtrl again you add your servers and sign in. Your phone may ask for its password first.")), t("Delete and reset"), true, move || {
                 let p = p.clone();
                 rt::spawn_local(async move {
                     // Only the phone's owner may reset it: the phone's own password, through its polkit prompt.
@@ -425,9 +421,9 @@ fn forgot_pin(win: &Window, p: &Rc<Pad>) {
                     crate::data::reset::start().await;
                     p.set_message(t("Something went wrong"), true);
                 });
-            });
+            }));
         },
-    );
+    ));
 }
 
 /// After a reset that couldn't end the sign-in at every server.

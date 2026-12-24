@@ -27,7 +27,8 @@ impl Window {
         let nav = adw::NavigationView::new();
         let toasts = adw::ToastOverlay::new();
         toasts.set_child(Some(&nav));
-        let win = adw::ApplicationWindow::builder().application(app).title("HomeCtrl").icon_name(crate::APP_ICON).default_width(400).default_height(800).width_request(360).height_request(294).content(&toasts).build();
+        let win = adw::ApplicationWindow::builder().application(app).title("HomeCtrl").icon_name(crate::APP_ICON).default_width(400).default_height(800).width_request(360).height_request(294).build();
+        crate::ui::cover::install(&win, &toasts);
         // For screenshots on a PC: HOMECTRL_SIZE=360x780.
         if let Some((w, h)) = crate::hook!("HOMECTRL_SIZE").ok().and_then(|v| v.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))) {
             win.set_default_size(w, h);
@@ -162,15 +163,11 @@ impl Window {
     }
 
     fn show_root(&self) {
-        let locked = self.0.nav.find_page("lock");
         match servers::active() {
             Some(_) => self.0.nav.replace(&[crate::ui::shell::page(self)]),
             _ => {
                 self.0.nav.replace(&[crate::ui::signin::welcome(self)]);
             }
-        }
-        if locked.is_some() {
-            crate::ui::lock::relock(self);
         }
         self.use_active();
     }
