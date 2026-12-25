@@ -886,9 +886,8 @@ impl Shell {
                     _ => {}
                 },
                 "haptic" => crate::app::haptic(match payload.get("hapticType").and_then(Value::as_str) {
-                    Some("success" | "medium" | "heavy") => "button-pressed",
-                    Some("warning" | "failure") => "dialog-warning",
-                    _ => "button-released",
+                    Some("heavy" | "warning" | "failure") => crate::haptic::FIRM,
+                    _ => crate::haptic::TOUCH,
                 }),
                 _ => {}
             },
