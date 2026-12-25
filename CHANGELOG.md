@@ -4,6 +4,10 @@ What changed in each release of HomeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.HomeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.10 (2026-12-25)
+
+The keys of the PIN page stay in place while its text changes; at large text, taps could miss. New: short vibrations on switches and PIN keys, and a firmer one for a wrong PIN, in the same places as on Android; what Home Assistant's own pages ask for is passed on too (going by the code). They follow the phone's own feedback setting. Fingerprint not tried.
+
 ## v1.1.9 (2026-12-25)
 
 Signing out and removing a server now only count when they are really saved on the phone; if that isn't possible, HomeCtrl says that you are still signed in. An answer from Home Assistant that arrives after you signed out or removed the server no longer brings the sign-in back. After signing out, the start page shows that you are signed out, with a button to sign in again, where it used to keep a turning circle. When a file of HomeCtrl can't be read (servers, settings, the app lock's own file), a copy of it is kept first, HomeCtrl goes on with what could be read and says so once, and the app lock stays on. When you sign out of the last server, the kept copies of a damaged server list go too. When Home Assistant sends a change on to another address, HomeCtrl no longer takes that for done: it says that the change wasn't carried out and to check the server address. Seen on a Fairphone 6 with a made-up server: the update with an app PIN set, damaged files with the message about them, signing out refused while nothing could be saved, and signing out and removing the server while an answer was held back, with a restart after signing out. A notification registration that ends after signing out, and changes sent on to another address, were only tried in automatic tests. A real Home Assistant and fingerprint unlock were not tried.
