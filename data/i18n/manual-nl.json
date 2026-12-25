@@ -185,5 +185,19 @@
 "Source code": "Broncode",
 "Support HomeCtrl": "HomeCtrl steunen",
 "This file is from a newer HomeCtrl. Update the app first.": "Dit bestand komt van een nieuwere HomeCtrl. Werk de app eerst bij.",
-"This isn't a HomeCtrl settings file": "Dit is geen instellingenbestand van HomeCtrl"
+"This isn't a HomeCtrl settings file": "Dit is geen instellingenbestand van HomeCtrl",
+"Something saved couldn't be read": "Iets dat was opgeslagen kon niet gelezen worden",
+"What couldn't be read was not deleted.": "Wat niet gelezen kon worden, is niet verwijderd.",
+"OK": "OK",
+"Settings: some are back to what they were at the start. Check them.": "Instellingen: sommige staan weer zoals in het begin. Kijk ze na.",
+"Servers: some may be missing. Add them again.": "Servers: er kunnen er ontbreken. Voeg ze opnieuw toe.",
+"What this phone saved of your sign-in can't be read. Sign out of this server and sign in again.": "Wat deze telefoon van je aanmelding heeft opgeslagen, kan niet gelezen worden. Meld je af bij deze server en meld je opnieuw aan.",
+"Waiting for the keyring": "Wachten op de sleutelbos",
+"It isn't clear whether the app lock is on, because its file couldn't be read. This phone's keyring knows, and HomeCtrl goes on by itself as soon as it answers.": "Het is niet duidelijk of de app-vergrendeling aanstaat, omdat het bestand ervan niet gelezen kon worden. De sleutelbos van deze telefoon weet het, en HomeCtrl gaat vanzelf verder zodra die antwoordt.",
+"Unlocked, but this couldn't be saved. Is this phone's storage full?": "Ontgrendeld, maar dit kon niet worden opgeslagen. Is de opslag van deze telefoon vol?",
+"Try again": "Opnieuw proberen",
+"App lock: what it saved was damaged, so the lock is off now. Set a PIN again, and sign in again where the app asks for it.": "App-vergrendeling: wat ervan was opgeslagen, was beschadigd, dus de vergrendeling staat nu uit. Stel opnieuw een pincode in, en meld je opnieuw aan waar de app erom vraagt.",
+"Still signed in: this couldn't be saved. Is this phone's storage full?": "Nog aangemeld: dit kon niet worden opgeslagen. Is de opslag van deze telefoon vol?",
+"The server sent this change on to another address ({host}), so it wasn't carried out. Check the server address in HomeCtrl.": "De server stuurde deze wijziging door naar een ander adres ({host}), dus ze is niet uitgevoerd. Controleer het serveradres in HomeCtrl.",
+"This couldn't be saved. Is this phone's storage full?": "Dit kon niet worden opgeslagen. Is de opslag van deze telefoon vol?"
 }

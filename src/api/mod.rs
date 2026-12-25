@@ -43,6 +43,8 @@ pub enum ApiError {
     Broken,
     TooLarge,
     RedirectRefused(String),
+    /// A change that would have gone on as a GET (to this host).
+    Moved(String),
     Locked,
     /// The keyring didn't answer: the sign-in can't be read now.
     Silent,
@@ -80,6 +82,7 @@ impl ApiError {
             ApiError::Broken => t("The connection to the server was broken off.").into(),
             ApiError::TooLarge => t("The server sent an unexpectedly large answer, so HomeCtrl didn't read it.").into(),
             ApiError::RedirectRefused(h) => f("Refused to send this request on to another server ({host}).", &[("host", h)]),
+            ApiError::Moved(h) => f("The server sent this change on to another address ({host}), so it wasn't carried out. Check the server address in HomeCtrl.", &[("host", h)]),
             ApiError::Locked => t("HomeCtrl is locked. Unlock it and try again.").into(),
             ApiError::Silent => servers::Silent.to_string(),
             ApiError::NoAddress => t("No address is set for this server.").into(),
@@ -101,6 +104,9 @@ impl ApiError {
             let text = c.to_string().to_lowercase();
             if text.contains("redirect refused:") {
                 return ApiError::RedirectRefused(text.split("redirect refused:").nth(1).unwrap_or("").trim().to_string());
+            }
+            if text.contains("change sent on:") {
+                return ApiError::Moved(text.split("change sent on:").nth(1).unwrap_or("").trim().to_string());
             }
             if text.contains("dns error") || text.contains("failed to lookup") || text.contains("name or service not known") || text.contains("no address associated") {
                 return ApiError::UnknownHost;
@@ -189,26 +195,30 @@ pub fn pin_key(u: &url::Url) -> String {
     format!("{}:{}", u.host_str().unwrap_or(""), u.port_or_known_default().unwrap_or(0))
 }
 
-pub fn http_client(pin: Option<String>, read_timeout: Option<u64>) -> reqwest::Client {
-    let policy = reqwest::redirect::Policy::custom(|attempt| {
+/// `changes`: for everything that isn't a GET. After 301, 302 or 303 a change goes on as a GET, and its "200 OK"
+/// would only say that the page is there: that is an error. 307 and 308 keep the change.
+pub fn http_client(pin: Option<String>, changes: bool) -> reqwest::Client {
+    let policy = reqwest::redirect::Policy::custom(move |attempt| {
         // The token never follows a redirect to another server.
         let first = attempt.previous().first().cloned();
         if attempt.previous().len() > 5 {
             return attempt.error("too many redirects");
         }
         match first {
-            Some(f) if origin_of(&f) == origin_of(attempt.url()) => attempt.follow(),
+            Some(f) if origin_of(&f) == origin_of(attempt.url()) => {
+                if changes && !matches!(attempt.status().as_u16(), 307 | 308) {
+                    let host = attempt.url().host_str().unwrap_or("").to_string();
+                    return attempt.error(format!("change sent on: {host}"));
+                }
+                attempt.follow()
+            }
             _ => {
                 let host = attempt.url().host_str().unwrap_or("").to_string();
                 attempt.error(format!("redirect refused: {host}"))
             }
         }
     });
-    let mut b = reqwest::Client::builder().use_preconfigured_tls(tls::client_config(pin)).user_agent(USER_AGENT).connect_timeout(Duration::from_secs(10)).redirect(policy);
-    if let Some(t) = read_timeout {
-        b = b.read_timeout(Duration::from_secs(t));
-    }
-    b.build().expect("http client")
+    reqwest::Client::builder().use_preconfigured_tls(tls::client_config(pin)).user_agent(USER_AGENT).connect_timeout(Duration::from_secs(10)).read_timeout(Duration::from_secs(30)).redirect(policy).build().expect("http client")
 }
 
 pub async fn bytes_at_most(r: reqwest::Response, max: usize) -> Result<Vec<u8>, ApiError> {
@@ -241,7 +251,7 @@ pub fn now_secs() -> i64 {
 
 struct State {
     server: Server,
-    /// The address in use and its clients (normal, and without a read timeout for streams).
+    /// The address in use and its clients (for what is read, and for changes).
     base: Option<(url::Url, reqwest::Client, reqwest::Client)>,
     /// Tokens of a server that isn't saved yet (sign-in), or the cached ones.
     tokens: Option<Tokens>,
@@ -332,14 +342,14 @@ impl Session {
             u.set_path(&p);
         }
         let pin = Self::pin_for(server, &u);
-        let http = http_client(pin.clone(), Some(30));
+        let http = http_client(pin.clone(), false);
         // /auth/providers needs no token (so no failed-login warning in Home Assistant's log) and
         // only Home Assistant answers it like this.
         let r = http.get(u.join("auth/providers").expect("url")).timeout(Duration::from_secs(wait)).send().await.map_err(|e| ApiError::from_reqwest(&e))?;
         let code = r.status().as_u16();
         let body = bytes_at_most(r, 64 * 1024).await.unwrap_or_default();
         if code == 200 && String::from_utf8_lossy(&body).contains("\"type\"") {
-            Ok((u, http, http_client(pin, None)))
+            Ok((u, http, http_client(pin, true)))
         } else if code >= 500 {
             // A proxy in front of a Home Assistant that is down (or Home Assistant still starting): its status, plainly.
             Err(ApiError::Status(code, None))
@@ -474,7 +484,7 @@ impl Session {
             return Err(ApiError::Unauthorized);
         }
         let base = self.connect().await?;
-        let (_, http, _) = self.clients().ok_or(ApiError::Network)?;
+        let (_, _, http) = self.clients().ok_or(ApiError::Network)?;
         let server = self.server();
         let r = http
             .post(base.join("auth/token").expect("url"))
@@ -500,7 +510,21 @@ impl Session {
             s.tokens = Some(nt.clone());
         }
         if self.saved {
-            let _ = servers::set_tokens(&server.id, &nt);
+            match servers::refreshed(&server.id, &server.secret, &nt) {
+                Ok(Some(sealed)) => {
+                    if let Ok(mut s) = self.state.lock() {
+                        s.server.secret = sealed;
+                    }
+                }
+                // You signed out while the answer was on its way: it isn't used either.
+                _ if !servers::get(&server.id).is_some_and(|s| s.signed_in()) => {
+                    if let Ok(mut s) = self.state.lock() {
+                        s.tokens = Some(Tokens::default());
+                    }
+                    return Err(ApiError::SignedOut);
+                }
+                _ => {}
+            }
         }
         crate::debug("api: access token refreshed");
         Ok(access)
@@ -520,12 +544,12 @@ impl Session {
     }
 
     /// Sends a request with the token; one retry after refreshing it when it's refused.
-    async fn send(&self, method: reqwest::Method, path: &str, body: Option<Value>, long: bool) -> Result<reqwest::Response, ApiError> {
+    async fn send(&self, method: reqwest::Method, path: &str, body: Option<Value>) -> Result<reqwest::Response, ApiError> {
         let base = self.connect().await?;
         for attempt in 0..2 {
             let token = self.token().await?;
-            let (_, http, lc) = self.clients().ok_or(ApiError::Network)?;
-            let client = if long { lc } else { http };
+            let (_, http, changes) = self.clients().ok_or(ApiError::Network)?;
+            let client = if method == reqwest::Method::GET { http } else { changes };
             let mut req = client.request(method.clone(), Self::url(&base, path)).bearer_auth(&token);
             if let Some(b) = &body {
                 req = req.header("Content-Type", "application/json").body(b.to_string());
@@ -563,13 +587,13 @@ impl Session {
     }
 
     pub async fn get_json(&self, path: &str) -> Result<Value, ApiError> {
-        let r = self.send(reqwest::Method::GET, path, None, false).await?;
+        let r = self.send(reqwest::Method::GET, path, None).await?;
         let b = Self::checked(r, MAX_JSON_BYTES).await?;
         serde_json::from_slice(&b).map_err(|_| ApiError::NotHomeAssistant)
     }
 
     pub async fn post_json(&self, path: &str, body: Value) -> Result<Value, ApiError> {
-        let r = self.send(reqwest::Method::POST, path, Some(body), false).await?;
+        let r = self.send(reqwest::Method::POST, path, Some(body)).await?;
         let b = Self::checked(r, MAX_JSON_BYTES).await?;
         if b.is_empty() {
             return Ok(Value::Null);
@@ -579,7 +603,7 @@ impl Session {
 
     /// POST without the token, to a full address (the mobile app webhook).
     pub async fn post_plain(&self, u: &str, body: Value) -> Result<(u16, Vec<u8>), ApiError> {
-        let (_, http, _) = self.clients().ok_or(ApiError::Network)?;
+        let (_, _, http) = self.clients().ok_or(ApiError::Network)?;
         let r = http.post(u).header("Content-Type", "application/json").body(body.to_string()).send().await.map_err(|e| ApiError::from_reqwest(&e))?;
         let code = r.status().as_u16();
         Ok((code, bytes_at_most(r, MAX_JSON_BYTES).await?))
@@ -588,7 +612,7 @@ impl Session {
     /// POST a form without a token (auth endpoints).
     pub async fn post_form(&self, path: &str, form: &[(&str, &str)]) -> Result<(u16, Vec<u8>), ApiError> {
         let base = self.connect().await?;
-        let (_, http, _) = self.clients().ok_or(ApiError::Network)?;
+        let (_, _, http) = self.clients().ok_or(ApiError::Network)?;
         let r = http.post(Self::url(&base, path)).form(form).send().await.map_err(|e| ApiError::from_reqwest(&e))?;
         let code = r.status().as_u16();
         Ok((code, bytes_at_most(r, 1024 * 1024).await?))
@@ -599,6 +623,65 @@ impl Session {
     pub fn set_tokens(&self, t: Tokens) {
         if let Ok(mut s) = self.state.lock() {
             s.tokens = Some(t);
+        }
+    }
+}
+
+#[cfg(test)]
+mod redirect_tests {
+    use super::*;
+
+    /// A server on this computer that sends "/old" on to "/new" with `status` and says yes there; and the requests it got.
+    fn moved(status: u16) -> (String, Arc<Mutex<Vec<String>>>) {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let (at, seen) = (l.local_addr().unwrap(), Arc::new(Mutex::new(vec![])));
+        let log = seen.clone();
+        std::thread::spawn(move || {
+            for mut c in l.incoming().flatten() {
+                let mut b = [0u8; 4096];
+                let n = c.read(&mut b).unwrap_or(0);
+                let line = String::from_utf8_lossy(&b[..n]).lines().next().unwrap_or("").replace(" HTTP/1.1", "");
+                let head = if line.ends_with("/old") { format!("{status} Moved\r\nLocation: /new") } else { "200 OK".into() };
+                log.lock().unwrap().push(line);
+                let _ = write!(c, "HTTP/1.1 {head}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            }
+        });
+        (format!("http://{at}/"), seen)
+    }
+
+    /// A session that uses this address, with a token that doesn't run out.
+    fn session(base: &str) -> Session {
+        let u = url::Url::parse(base).unwrap();
+        let tokens = Tokens { access_token: "t".into(), refresh_token: String::new(), expires_at: 0 };
+        Session {
+            state: Mutex::new(State { server: Server::default(), base: Some((u, http_client(None, false), http_client(None, true))), tokens: Some(tokens) }),
+            saved: false,
+            refreshing: Default::default(),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_change_that_would_go_on_as_a_get_isnt_done() {
+        use reqwest::Method;
+        for status in [301, 302, 303] {
+            for m in [Method::DELETE, Method::POST, Method::PUT, Method::PATCH] {
+                let (base, seen) = moved(status);
+                let e = session(&base).send(m.clone(), "old", None).await.unwrap_err();
+                assert!(matches!(&e, ApiError::Moved(h) if h == "127.0.0.1"), "{status} {m}: {e:?}");
+                // Sent once, and nothing went on.
+                assert_eq!(*seen.lock().unwrap(), [format!("{m} /old")]);
+            }
+            let (base, seen) = moved(status);
+            assert!(matches!(session(&base).post_plain(&format!("{base}old"), serde_json::json!({})).await, Err(ApiError::Moved(_))));
+            assert!(matches!(session(&base).post_form("old", &[("a", "b")]).await, Err(ApiError::Moved(_))));
+            assert_eq!(seen.lock().unwrap().len(), 2);
+        }
+        // With 307 and 308 the change itself goes on, and what is only read may always go on.
+        for (status, m) in [(307, Method::DELETE), (308, Method::POST), (302, Method::GET)] {
+            let (base, seen) = moved(status);
+            assert!(session(&base).send(m.clone(), "old", None).await.is_ok());
+            assert_eq!(*seen.lock().unwrap(), [format!("{m} /old"), format!("{m} /new")]);
         }
     }
 }

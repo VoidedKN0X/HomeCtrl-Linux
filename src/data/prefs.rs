@@ -102,7 +102,7 @@ pub fn cache_dir() -> PathBuf {
     gtk::glib::user_cache_dir().join(folder())
 }
 
-fn path() -> PathBuf {
+pub fn path() -> PathBuf {
     dir().join("settings.json")
 }
 
@@ -115,27 +115,14 @@ pub fn load() -> Prefs {
     if let Some(p) = CACHE.try_with(|c| c.borrow().clone()).ok().flatten() {
         return p;
     }
-    let p = std::fs::read(path()).ok().and_then(|b| serde_json::from_slice::<Prefs>(&b).ok()).unwrap_or_default().clamp();
+    let p = crate::intact::load::<Prefs>(&path()).clamp();
     let _ = CACHE.try_with(|c| c.replace(Some(p.clone())));
     p
 }
 
-/// Writes `bytes` to `path` through a temporary file, readable only by the user.
-pub fn write_private(path: &std::path::Path, bytes: &[u8]) {
-    use std::os::unix::fs::OpenOptionsExt;
-    if let Some(d) = path.parent() {
-        let _ = std::fs::create_dir_all(d);
-    }
-    let tmp = path.with_extension("tmp");
-    let ok = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp).and_then(|mut f| std::io::Write::write_all(&mut f, bytes)).is_ok();
-    if ok {
-        let _ = std::fs::rename(&tmp, path);
-    }
-}
-
 pub fn save(p: &Prefs) {
     if let Ok(j) = serde_json::to_vec_pretty(p) {
-        write_private(&path(), &j);
+        let _ = crate::intact::write(&path(), &j);
     }
     let _ = CACHE.try_with(|c| c.replace(Some(p.clone())));
 }

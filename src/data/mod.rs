@@ -2,8 +2,11 @@
 pub mod away;
 pub mod backup;
 pub mod guard;
+pub mod kept_copies;
 pub mod keys;
 pub mod lock;
+pub mod lockstate;
+pub(crate) use crate::intact;
 pub mod prefs;
 pub mod reset;
 pub mod servers;

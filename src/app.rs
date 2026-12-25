@@ -75,11 +75,14 @@ fn seed_for_testing(app: &adw::Application) {
     let (Some(addr), Some(token)) = (f.next(), f.next()) else { return };
     // ("<local address>,<remote address>" seeds both.)
     let (local, remote) = addr.split_once(',').unwrap_or((addr, ""));
-    let s = servers::Server { id: uuid::Uuid::new_v4().to_string(), internal_url: local.to_string(), external_url: remote.to_string(), auth: "token".into(), sensor_interval_min: 15, ..Default::default() };
-    servers::save(&s);
-    if let Err(e) = servers::set_tokens(&s.id, &servers::Tokens { access_token: token.to_string(), refresh_token: String::new(), expires_at: 0 }) {
-        crate::debug(&format!("seed: tokens not kept: {e}"));
+    let mut s = servers::Server { id: uuid::Uuid::new_v4().to_string(), internal_url: local.to_string(), external_url: remote.to_string(), auth: "token".into(), sensor_interval_min: 15, ..Default::default() };
+    // ("<token>,<refresh token>" is one that has run out.)
+    let (access, refresh) = token.split_once(',').unwrap_or((token, ""));
+    match servers::seal_tokens(&s, &servers::Tokens { access_token: access.to_string(), refresh_token: refresh.to_string(), expires_at: if refresh.is_empty() { 0 } else { 1 } }) {
+        Ok(v) => s.secret = v,
+        Err(e) => crate::debug(&format!("seed: tokens not kept: {e}")),
     }
+    servers::save_signed_in(&s);
     servers::reload();
 }
 

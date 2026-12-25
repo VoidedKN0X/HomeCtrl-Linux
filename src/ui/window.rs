@@ -8,6 +8,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 
 use crate::data::servers;
+use crate::i18n::t;
 
 #[derive(Clone)]
 pub struct Window(Rc<Inner>);
@@ -137,6 +138,7 @@ impl Window {
         if crate::data::lock::enabled() && !crate::data::lock::is_open() {
             crate::ui::lock::lock_screen(self);
         }
+        tell_unreadable(self.widget());
         // Testing hooks (test instances only): HOMECTRL_PAGE=you|settings|entity/light.x|… opens screens
         // at start; test builds also know HOMECTRL_TEST_SOAK and HOMECTRL_TEST_FONT (soak.rs).
         if let Ok(p) = crate::hook!("HOMECTRL_PAGE") {
@@ -172,4 +174,17 @@ impl Window {
         self.use_active();
     }
 
+}
+
+/// Says once what of the app's own files couldn't be read.
+pub fn tell_unreadable(win: &impl IsA<gtk::Widget>) {
+    // Behind the app lock the note stays where it is: unlocking calls this again.
+    if win.as_ref().downcast_ref::<adw::ApplicationWindow>().is_some_and(crate::ui::cover::shown) {
+        return;
+    }
+    crate::ui::unreadable::tell(win, &[
+        (crate::data::servers::path(), t("Servers: some may be missing. Add them again.")),
+        (crate::data::prefs::path(), t("Settings: some are back to what they were at the start. Check them.")),
+        (crate::data::lock::lost_file(), t("App lock: what it saved was damaged, so the lock is off now. Set a PIN again, and sign in again where the app asks for it.")),
+    ]);
 }

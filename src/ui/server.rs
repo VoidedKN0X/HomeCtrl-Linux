@@ -185,7 +185,10 @@ fn build(win: &Window, col: &gtk::Box, id: &str) {
         let r = widgets::button_row(t("Forget this phone's registration"), Some(t("HomeCtrl stops sending and receiving through it. Remove the device in Home Assistant too (Settings › Devices).")), Some("edit-delete-symbolic"), move || {
             let (w2, c3, id3) = (w.clone(), c2.clone(), id2.clone());
             widgets::confirm(&w, t("Forget the registration?"), None, t("Forget"), true, move || {
-                let _ = servers::set_registration(&id3, None);
+                if !servers::began(&id3).is_some_and(|mut b| servers::set_registration(&mut b, None).is_ok()) {
+                    w2.toast(t("This couldn't be saved. Is this phone's storage full?"));
+                    return;
+                }
                 servers::update(&id3, |s| {
                     s.notify_target = false;
                     s.report_sensors = false;
@@ -257,33 +260,28 @@ fn edit_events(win: &Window, col: &gtk::Box, id: &str) {
     });
 }
 
-/// Signs out of server `id` (the refresh token is revoked), and with `remove` removes it.
+/// Signs out of server `id`, and with `remove` removes it: here first, then the refresh token is revoked there.
 pub fn sign_out(win: &Window, id: &str, remove: bool) {
     let (w, id) = (win.clone(), id.to_string());
     rt::spawn_local(async move {
-        let tokens = servers::tokens(&id).ok();
-        if let (Some(tk), Some(session)) = (tokens, crate::api::session(&id))
+        let (tokens, session) = (servers::tokens(&id).ok(), crate::api::session(&id));
+        if !(if remove { servers::remove(&id) } else { servers::sign_out(&id) }) {
+            w.toast(t("Still signed in: this couldn't be saved. Is this phone's storage full?"));
+            return;
+        }
+        crate::app::forget_server_data(&id);
+        crate::app::background_changed();
+        // (What it showed is gone: now the page that says you're signed out, or another server.)
+        crate::ui::shell::use_active();
+        w.nav().pop_to_tag("home");
+        w.toast(if remove { t("Server removed") } else { t("Signed out") });
+        if let (Some(tk), Some(session)) = (tokens, session)
             && !tk.refresh_token.is_empty() {
-                let rtok = tk.refresh_token.clone();
                 let _ = rt::run(async move {
                     let _ = session.connect().await;
-                    crate::api::ha::revoke(&session, &rtok).await
+                    crate::api::ha::revoke(&session, &tk.refresh_token).await
                 })
                 .await;
             }
-        crate::app::forget_server_data(&id);
-        if remove {
-            servers::remove(&id);
-        } else {
-            servers::update(&id, |s| {
-                s.secret.clear();
-                s.registration.clear();
-                s.notify_target = false;
-                s.report_sensors = false;
-            });
-        }
-        crate::app::background_changed();
-        w.nav().pop_to_tag("home");
-        w.toast(if remove { t("Server removed") } else { t("Signed out") });
     });
 }

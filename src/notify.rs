@@ -46,7 +46,7 @@ fn seen_path() -> std::path::PathBuf {
 fn with_seen<T>(f: impl FnOnce(&mut HashMap<String, HashSet<String>>) -> T) -> T {
     SEEN.with(|s| {
         let mut s = s.borrow_mut();
-        let map = s.get_or_insert_with(|| std::fs::read(seen_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default());
+        let map = s.get_or_insert_with(|| crate::intact::load(&seen_path()));
         f(map)
     })
 }
@@ -54,7 +54,7 @@ fn with_seen<T>(f: impl FnOnce(&mut HashMap<String, HashSet<String>>) -> T) -> T
 fn save_seen() {
     with_seen(|m| {
         if let Ok(j) = serde_json::to_vec(m) {
-            prefs::write_private(&seen_path(), &j);
+            let _ = crate::intact::write(&seen_path(), &j);
         }
     });
 }
@@ -269,12 +269,13 @@ pub async fn ensure_registration(id: &str) -> Result<servers::Registration, ApiE
         return Ok(r);
     }
     let s = servers::get(id).ok_or(ApiError::NoAddress)?;
+    let mut began = servers::began(id).ok_or(ApiError::SignedOut)?;
     let session = api::session(id).ok_or(ApiError::NoAddress)?;
     let name = if s.device_name.is_empty() { sensors::default_device_name() } else { s.device_name.clone() };
     let device_id = uuid::Uuid::new_v4().to_string();
     let n2 = name.clone();
     let reg = rt::run(async move { api::ha::register(&session, &device_id, &n2).await }).await?;
-    servers::set_registration(id, Some(&reg)).map_err(ApiError::from)?;
+    servers::set_registration(&mut began, Some(&reg)).map_err(ApiError::from)?;
     servers::update(id, |s| s.device_name = name);
     Ok(reg)
 }
@@ -288,6 +289,7 @@ fn report(id: &str, force: bool) {
         if !s.report_sensors {
             return;
         }
+        let Some(mut began) = servers::began(&id) else { return };
         let Some(mut reg) = servers::registration(&id) else { return };
         let Some(session) = api::session(&id) else { return };
         let b = sensors::battery();
@@ -310,14 +312,16 @@ fn report(id: &str, force: bool) {
             }
         }
         if added {
-            let _ = servers::set_registration(&id, Some(&reg));
+            let _ = servers::set_registration(&mut began, Some(&reg));
         }
         let states = sensors::states(&b, unique);
         let r2 = reg.clone();
         let res = rt::run(async move { api::ha::webhook(&session, &r2, "update_sensor_states", states).await }).await;
         if let Err(ApiError::Status(410, _)) = res {
             // The device was deleted in Home Assistant: forget the registration.
-            let _ = servers::set_registration(&id, None);
+            if servers::set_registration(&mut began, None).is_err() {
+                return;
+            }
             servers::update(&id, |s| {
                 s.notify_target = false;
                 s.report_sensors = false;

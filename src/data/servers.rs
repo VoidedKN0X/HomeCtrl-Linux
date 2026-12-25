@@ -8,6 +8,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 
@@ -120,14 +121,21 @@ impl std::fmt::Display for Silent {
 }
 impl std::error::Error for Silent {}
 
+/// The servers, for every thread of the one HomeCtrl that runs (a second start only wakes the first). What was
+/// found out over the network goes in with [swap].
 static LIST: Mutex<Option<Vec<Server>>> = Mutex::new(None);
+/// Counts signing in, signing out and removing: what began before one of those isn't kept after it.
+static SIGN_INS: AtomicU64 = AtomicU64::new(0);
 
-fn path() -> std::path::PathBuf {
+pub fn path() -> std::path::PathBuf {
     prefs::dir().join("servers.json")
 }
 
 fn read() -> Vec<Server> {
-    std::fs::read(path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    let mut list: Vec<Server> = crate::intact::load(&path());
+    // (Of a damaged row there may be too little left to be a server.)
+    list.retain(|s| !s.id.is_empty() && !(s.internal_url.is_empty() && s.external_url.is_empty()));
+    list
 }
 
 fn with<T>(f: impl FnOnce(&mut Vec<Server>) -> T) -> T {
@@ -136,13 +144,33 @@ fn with<T>(f: impl FnOnce(&mut Vec<Server>) -> T) -> T {
     f(list)
 }
 
-fn write(list: &[Server]) {
-    if let Ok(j) = serde_json::to_vec_pretty(list) {
-        prefs::write_private(&path(), &j);
-    }
+fn write_to(path: &std::path::Path, list: &[Server]) -> bool {
+    serde_json::to_vec_pretty(list).is_ok_and(|j| crate::intact::write(path, &j).is_ok())
 }
 
-/// Reads the file again (the background process may have changed it).
+fn write(list: &[Server]) -> bool {
+    write_to(&path(), list)
+}
+
+/// `f` on the list, only when the result gets on disk; else false, and `list` is as it was.
+fn commit(path: &std::path::Path, list: &mut Vec<Server>, f: impl FnOnce(&mut Vec<Server>)) -> bool {
+    let mut next = list.clone();
+    f(&mut next);
+    let ok = write_to(path, &next);
+    if ok {
+        *list = next;
+    }
+    ok
+}
+
+/// `f` on the server `from.id`, only while its sealed parts are still those of `from`: a sign-out or another
+/// sign-in since then stays as it is. False: nothing was written.
+fn swap(path: &std::path::Path, list: &mut Vec<Server>, from: &Server, f: impl FnOnce(&mut Server)) -> bool {
+    let Some(i) = list.iter().position(|s| s.id == from.id && s.secret == from.secret && s.registration == from.registration) else { return false };
+    commit(path, list, |l| f(&mut l[i]))
+}
+
+/// Reads the file again.
 pub fn reload() {
     let mut g = LIST.lock().unwrap_or_else(|e| e.into_inner());
     *g = Some(read());
@@ -171,18 +199,6 @@ pub fn set_active(id: &str) {
     changed();
 }
 
-/// Saves `s` (new or changed), keeping its sealed parts as they are.
-pub fn save(s: &Server) {
-    with(|l| {
-        match l.iter_mut().find(|x| x.id == s.id) {
-            Some(x) => *x = s.clone(),
-            None => l.push(s.clone()),
-        }
-        write(l);
-    });
-    changed();
-}
-
 /// Changes the server `id` with `f` and saves it.
 pub fn update(id: &str, f: impl FnOnce(&mut Server)) -> Option<Server> {
     let out = with(|l| {
@@ -196,15 +212,43 @@ pub fn update(id: &str, f: impl FnOnce(&mut Server)) -> Option<Server> {
     out
 }
 
-pub fn remove(id: &str) {
-    with(|l| {
-        l.retain(|s| s.id != id);
-        write(l);
-    });
+/// When no other server than `id` is signed in, what was kept of a damaged list goes first: it holds sign-ins.
+/// False: some of it can't go.
+fn last_may_go(path: &std::path::Path, list: &[Server], id: &str) -> bool {
+    list.iter().any(|s| s.id != id && !s.secret.is_empty()) || super::kept_copies::delete(path)
+}
+
+/// Forgets server `id`. False: not on disk (full), so the server is still here.
+pub fn remove(id: &str) -> bool {
+    // (The last sign-in takes what was kept of a damaged list along.)
+    if !with(|l| last_may_go(&path(), l, id) && commit(&path(), l, |l| l.retain(|s| s.id != id))) {
+        return false;
+    }
+    SIGN_INS.fetch_add(1, Ordering::SeqCst);
     if prefs::load().active_server == id {
         prefs::update(|p| p.active_server.clear());
     }
     changed();
+    true
+}
+
+/// Forgets the sign-in of server `id`, which stays in the list. False: not on disk (full), so still signed in.
+pub fn sign_out(id: &str) -> bool {
+    let ok = with(|l| {
+        last_may_go(&path(), l, id) && commit(&path(), l, |l| {
+            for s in l.iter_mut().filter(|s| s.id == id) {
+                s.secret.clear();
+                s.registration.clear();
+                s.notify_target = false;
+                s.report_sensors = false;
+            }
+        })
+    });
+    if ok {
+        SIGN_INS.fetch_add(1, Ordering::SeqCst);
+        changed();
+    }
+    ok
 }
 
 // ---------------------------------------------------------------- sealing
@@ -224,7 +268,8 @@ fn unseal(v: &str) -> anyhow::Result<String> {
         return Ok(String::new());
     }
     if lock::is_sealed(v) {
-        return lock::open(v).ok_or_else(|| anyhow::Error::new(Locked));
+        // (A lock that was lost took its key along: no PIN opens this any more.)
+        return lock::open(v).ok_or_else(|| if lock::enabled() { anyhow::Error::new(Locked) } else { anyhow::anyhow!("{}", crate::i18n::t(BROKEN)) });
     }
     match keys::decrypt_secret(v) {
         Ok(Some(p)) if !p.is_empty() => Ok(p),
@@ -233,10 +278,16 @@ fn unseal(v: &str) -> anyhow::Result<String> {
     }
 }
 
+const BROKEN: &str = "What this phone saved of your sign-in can't be read. Sign out of this server and sign in again.";
+
 pub fn tokens(id: &str) -> anyhow::Result<Tokens> {
     let s = get(id).ok_or_else(|| anyhow::anyhow!("no server"))?;
     let plain = unseal(&s.secret)?;
-    Ok(serde_json::from_str(&plain).unwrap_or_default())
+    if plain.is_empty() {
+        return Ok(Tokens::default());
+    }
+    // (Not "signed out".)
+    serde_json::from_str(&plain).map_err(|_| anyhow::anyhow!("{}", crate::i18n::t(BROKEN)))
 }
 
 /// The sign-in `t` sealed for `s`. It asks the keyring, so not on the main thread; nothing is changed yet.
@@ -260,6 +311,7 @@ pub fn save_signed_in(s: &Server) -> bool {
         ok
     });
     if saved {
+        SIGN_INS.fetch_add(1, Ordering::SeqCst);
         changed();
     }
     saved
@@ -269,16 +321,15 @@ fn holds(on_disk: &[Server], s: &Server) -> bool {
     on_disk.iter().any(|x| x.id == s.id && x.secret == s.secret)
 }
 
-pub fn set_tokens(id: &str, t: &Tokens) -> anyhow::Result<()> {
-    let s = get(id).ok_or_else(|| anyhow::anyhow!("no server"))?;
-    let sealed = seal_for(&s, &serde_json::to_string(t)?)?;
-    with(|l| {
-        if let Some(x) = l.iter_mut().find(|x| x.id == id) {
-            x.secret = sealed;
-        }
-        write(l);
-    });
-    Ok(())
+/// What a refresh gave for the sign-in with the sealed secret `was`, which has to be there still: signed out
+/// or signed in anew since then, nothing is written. The new sealed secret when it is saved.
+pub fn refreshed(id: &str, was: &str, t: &Tokens) -> anyhow::Result<Option<String>> {
+    if was.is_empty() {
+        return Ok(None);
+    }
+    let Some(s) = get(id).filter(|s| s.secret == was) else { return Ok(None) };
+    let sealed = seal_tokens(&s, t)?;
+    Ok(with(|l| swap(&path(), l, &s, |x| x.secret = sealed.clone())).then_some(sealed))
 }
 
 pub fn registration(id: &str) -> Option<Registration> {
@@ -288,38 +339,60 @@ pub fn registration(id: &str) -> Option<Registration> {
 /// The registration; Ok(None) when there is none. Err: there is one, but it can't be read now.
 pub fn saved_registration(id: &str) -> anyhow::Result<Option<Registration>> {
     let Some(s) = get(id).filter(|s| !s.registration.is_empty()) else { return Ok(None) };
-    Ok(serde_json::from_str(&unseal(&s.registration)?).ok())
+    // (Not "none": Home Assistant would get this phone a second time.)
+    serde_json::from_str(&unseal(&s.registration)?).map(Some).map_err(|_| anyhow::anyhow!("{}", crate::i18n::t(BROKEN)))
 }
 
-pub fn set_registration(id: &str, r: Option<&Registration>) -> anyhow::Result<()> {
-    let s = get(id).ok_or_else(|| anyhow::anyhow!("no server"))?;
-    let sealed = match r {
-        Some(r) => seal_for(&s, &serde_json::to_string(r)?)?,
-        None => String::new(),
-    };
-    with(|l| {
-        if let Some(x) = l.iter_mut().find(|x| x.id == id) {
-            x.registration = sealed;
+/// Which sign-in and registration something over the network began with.
+pub struct Began {
+    id: String,
+    sign_in: u64,
+    registration: String,
+}
+
+/// None: not signed in.
+pub fn began(id: &str) -> Option<Began> {
+    let sign_in = SIGN_INS.load(Ordering::SeqCst);
+    let s = get(id).filter(Server::signed_in)?;
+    Some(Began { id: s.id, sign_in, registration: s.registration })
+}
+
+/// Saves the registration, or forgets it (None). Err: it isn't saved, also because you signed out or in since `from`.
+pub fn set_registration(from: &mut Began, r: Option<&Registration>) -> anyhow::Result<()> {
+    let still = |s: &Server| s.signed_in() && s.registration == from.registration && SIGN_INS.load(Ordering::SeqCst) == from.sign_in;
+    // (Again when only the way it is sealed changed meanwhile.)
+    for _ in 0..3 {
+        let Some(s) = get(&from.id).filter(&still) else { break };
+        let sealed = match r {
+            Some(r) => seal_for(&s, &serde_json::to_string(r)?)?,
+            None => String::new(),
+        };
+        if with(|l| swap(&path(), l, &s, |x| x.registration = sealed.clone())) {
+            from.registration = sealed;
+            return Ok(());
         }
-        write(l);
-    });
-    Ok(())
+    }
+    anyhow::bail!("{}", crate::i18n::t("This couldn't be saved. Is this phone's storage full?"))
+}
+
+/// Seals the secrets of server `id` anew with `seal`, from what is there now.
+fn seal_again(id: &str, seal: impl Fn(&Server, &str) -> anyhow::Result<String>) -> anyhow::Result<()> {
+    // (Again when a refresh came in between; what was signed out of meanwhile stays empty.)
+    for _ in 0..3 {
+        let Some(s) = get(id) else { return Ok(()) };
+        let (tok, reg) = (seal(&s, &unseal(&s.secret)?)?, seal(&s, &unseal(&s.registration)?)?);
+        if with(|l| swap(&path(), l, &s, |x| (x.secret, x.registration) = (tok, reg))) {
+            return Ok(());
+        }
+    }
+    anyhow::bail!("not saved")
 }
 
 /// Seals every server's secrets the way it should be now (after the app lock or a background
 /// setting changed). Needs the vault open for secrets sealed with it.
 pub fn reseal_all() -> anyhow::Result<()> {
     for s in list() {
-        let tok = unseal(&s.secret)?;
-        let reg = unseal(&s.registration)?;
-        let (tok, reg) = (seal_for(&s, &tok)?, seal_for(&s, &reg)?);
-        with(|l| {
-            if let Some(x) = l.iter_mut().find(|x| x.id == s.id) {
-                x.secret = tok;
-                x.registration = reg;
-            }
-            write(l);
-        });
+        seal_again(&s.id, seal_for)?;
     }
     Ok(())
 }
@@ -327,16 +400,7 @@ pub fn reseal_all() -> anyhow::Result<()> {
 /// Turning the app lock off: everything goes back to the keyring's key.
 pub fn unseal_all() -> anyhow::Result<()> {
     for s in list() {
-        let tok = unseal(&s.secret)?;
-        let reg = unseal(&s.registration)?;
-        let (tok, reg) = (keys::encrypt_secret(&tok)?, keys::encrypt_secret(&reg)?);
-        with(|l| {
-            if let Some(x) = l.iter_mut().find(|x| x.id == s.id) {
-                x.secret = tok;
-                x.registration = reg;
-            }
-            write(l);
-        });
+        seal_again(&s.id, |_, plain| keys::encrypt_secret(plain))?;
     }
     // Looked at on disk: not written (disk full), the lock's key is still needed.
     anyhow::ensure!(!read().iter().any(|s| lock::is_sealed(&s.secret) || lock::is_sealed(&s.registration)), "still sealed");
@@ -371,5 +435,55 @@ fn changed() {
         .unwrap_or_default();
     for f in list {
         f();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// (The build machine is root, whom a folder without write permission doesn't stop: only this thread isn't.)
+    #[test]
+    fn a_server_that_can_not_be_removed_stays() {
+        use std::os::unix::fs::PermissionsExt;
+        unsafe extern "C" {
+            fn setfsuid(uid: u32) -> i32;
+        }
+        unsafe { setfsuid(65534) };
+        let d = std::env::temp_dir().join(format!("homectrl-servers-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let p = d.join("servers.json");
+        let mut l: Vec<Server> = ["a", "b"].iter().map(|i| Server { id: i.to_string(), secret: "x".into(), ..Default::default() }).collect();
+        assert!(write_to(&p, &l));
+        std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o500)).unwrap();
+        assert!(std::fs::write(d.join("x"), "x").is_err(), "nothing can be written here");
+        assert!(!commit(&p, &mut l, |l| l.retain(|s| s.id != "a")));
+        assert_eq!((l.len(), crate::intact::load::<Vec<Server>>(&p).len()), (2, 2), "here and on disk");
+        std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(commit(&p, &mut l, |l| l.retain(|s| s.id != "a")));
+        assert_eq!((l.len(), crate::intact::load::<Vec<Server>>(&p).len()), (1, 1));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn what_ends_after_a_sign_out_changes_nothing() {
+        let d = std::env::temp_dir().join(format!("homectrl-late-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let p = d.join("servers.json");
+        let on_disk = || crate::intact::load::<Vec<Server>>(&p);
+        let one = |secret: &str| Server { id: "a".into(), internal_url: "http://ha.example.org".into(), secret: secret.into(), registration: "r1".into(), ..Default::default() };
+        // The refresh began with this sign-in.
+        let from = one("s1");
+        let mut l = vec![from.clone()];
+        assert!(swap(&p, &mut l, &from, |x| x.secret = "s2".into()));
+        assert_eq!((l[0].secret.as_str(), on_disk()[0].secret.as_str()), ("s2", "s2"));
+        // Signed out, signed out of the registration only, signed in anew, removed.
+        for now in [vec![Server { registration: String::new(), ..one("") }], vec![Server { registration: String::new(), ..one("s1") }], vec![one("s9")], vec![]] {
+            let mut l = now.clone();
+            assert!(write_to(&p, &l));
+            assert!(!swap(&p, &mut l, &from, |x| x.secret = "late".into()));
+            assert!(l == now && on_disk() == now, "here and on disk");
+        }
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

@@ -43,8 +43,10 @@ fn test_kill(step: &str) {
 /// Ends the sign-in at every server whose sign-in can be read without the PIN. True when nothing is
 /// left valid there.
 async fn sign_out_everywhere() -> bool {
-    let mut all = true;
-    for s in servers::list() {
+    let list = servers::list();
+    // (A server missing from a damaged list can't be told.)
+    let mut all = crate::intact::complete(&servers::path());
+    for s in list {
         match servers::tokens(&s.id) {
             Ok(t) if !t.refresh_token.is_empty() => {
                 let Some(session) = crate::api::session(&s.id) else {
@@ -108,7 +110,9 @@ pub fn finish() {
         FAILED.store(true, Ordering::SeqCst);
         return;
     }
-    let _ = std::fs::remove_file(prefs::dir().join("settings.json"));
+    // ([erase] saw that they can go. The lock is off, and nothing of yours is left but these.)
+    let _ = std::fs::remove_file(prefs::path());
+    crate::intact::forget(&prefs::dir());
     NOTICE.store(said != SIGNED_OUT, Ordering::SeqCst);
     test_kill("unlocked");
     let _ = std::fs::remove_file(marker());
@@ -140,6 +144,15 @@ fn parent_of(stat: &str) -> Option<u32> {
     stat.rsplit_once(')')?.1.split_whitespace().nth(1)?.parse().ok()
 }
 
+/// Whether the settings can go too, which happens last: a folder or phone that takes no writing is found out
+/// while the lock is still on.
+fn can_go(file: &Path) -> bool {
+    match std::fs::read(file) {
+        Ok(b) => crate::intact::write(file, &b).is_ok(),
+        Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+    }
+}
+
 /// Deletes what is in [dir] except [keep]. True when nothing else is left.
 fn empty(dir: &Path, keep: &[&str]) -> bool {
     let Ok(rd) = std::fs::read_dir(dir) else { return !dir.exists() };
@@ -162,7 +175,7 @@ fn empty(dir: &Path, keep: &[&str]) -> bool {
 fn erase() -> bool {
     let data = gtk::glib::user_data_dir().join(prefs::folder());
     let autostart = crate::notify::autostart_file();
-    let ok = empty(&prefs::dir(), &["lock.json", "settings.json", MARKER]) & empty(&data, &[]) & empty(&prefs::cache_dir(), &[]) & (std::fs::remove_file(&autostart).is_ok() || !autostart.exists());
+    let ok = can_go(&prefs::path()) & empty(&prefs::dir(), &["lock.json", "lock.json.copy", "lock.json.tries", "lock.json.writer", "settings.json", MARKER]) & empty(&data, &[]) & empty(&prefs::cache_dir(), &[]) & (std::fs::remove_file(&autostart).is_ok() || !autostart.exists());
     if ok {
         keys::delete(keys::CREDENTIALS);
     }
@@ -187,6 +200,16 @@ mod tests {
         assert_eq!(std::fs::read_dir(d.join("own")).unwrap().count(), 1);
         assert!(d.join("other/kept.txt").exists(), "what a link points to stays");
         assert!(empty(&d.join("not-there"), &[]));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn settings_that_cant_go_keep_the_lock() {
+        let d = std::env::temp_dir().join(format!("homectrl-can-go-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("folder.json")).unwrap();
+        std::fs::write(d.join("settings.json"), "{}").unwrap();
+        assert!(can_go(&d.join("settings.json")) && can_go(&d.join("none.json")));
+        assert!(!can_go(&d.join("folder.json")), "what can't be read or written can't be promised to go");
         let _ = std::fs::remove_dir_all(&d);
     }
 
