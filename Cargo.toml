@@ -1,6 +1,6 @@
 [package]
 name = "homectrl"
-version = "1.1.8"
+version = "1.1.9"
 edition = "2024"
 license = "GPL-3.0-only"
 description = "HomeCtrl for Linux phones: your whole Home Assistant in a native app (GTK4/libadwaita, WebKitGTK)"

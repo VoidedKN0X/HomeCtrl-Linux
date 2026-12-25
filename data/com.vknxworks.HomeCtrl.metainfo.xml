@@ -55,6 +55,12 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.1.9" date="2026-12-25">
+      <description>
+        <p>Signing out and removing a server now only count when they are really saved on the phone; if that isn't possible, HomeCtrl says that you are still signed in. An answer from Home Assistant that arrives after you signed out or removed the server no longer brings the sign-in back. After signing out, the start page shows that you are signed out, with a button to sign in again, where it used to keep a turning circle. When a file of HomeCtrl can't be read (servers, settings, the app lock's own file), a copy of it is kept first, HomeCtrl goes on with what could be read and says so once, and the app lock stays on. When you sign out of the last server, the kept copies of a damaged server list go too. When Home Assistant sends a change on to another address, HomeCtrl no longer takes that for done: it says that the change wasn't carried out and to check the server address. Seen on a Fairphone 6 with a made-up server: the update with an app PIN set, damaged files with the message about them, signing out refused while nothing could be saved, and signing out and removing the server while an answer was held back, with a restart after signing out. A notification registration that ends after signing out, and changes sent on to another address, were only tried in automatic tests. A real Home Assistant and fingerprint unlock were not tried.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/HomeCtrl-Linux/releases/tag/v1.1.9</url>
+    </release>
     <release version="1.1.8" date="2026-12-25">
       <description>
         <p>Video on your Home Assistant pages played on while HomeCtrl was locked or behind another app. It now pauses at once and goes on after you unlock or come back. A page's microphone and camera are switched off in the meantime too; that part we could not try with a real microphone or camera yet.</p>
