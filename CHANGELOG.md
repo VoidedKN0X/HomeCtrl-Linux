@@ -4,6 +4,10 @@ What changed in each release of HomeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.HomeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.8 (2026-12-25)
+
+Video on your Home Assistant pages played on while HomeCtrl was locked or behind another app. It now pauses at once and goes on after you unlock or come back. A page's microphone and camera are switched off in the meantime too; that part we could not try with a real microphone or camera yet.
+
 ## v1.1.7 (2026-12-24)
 
 HomeCtrl tries all addresses a server name has side by side, so one that doesn't answer no longer holds up the others.

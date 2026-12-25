@@ -55,6 +55,12 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.1.8" date="2026-12-25">
+      <description>
+        <p>Video on your Home Assistant pages played on while HomeCtrl was locked or behind another app. It now pauses at once and goes on after you unlock or come back. A page's microphone and camera are switched off in the meantime too; that part we could not try with a real microphone or camera yet.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/HomeCtrl-Linux/releases/tag/v1.1.8</url>
+    </release>
     <release version="1.1.7" date="2026-12-24">
       <description>
         <p>HomeCtrl tries all addresses a server name has side by side, so one that doesn't answer no longer holds up the others.</p>
