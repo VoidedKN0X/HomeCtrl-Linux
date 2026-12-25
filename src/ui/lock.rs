@@ -79,6 +79,7 @@ fn unlocked(win: &Window) {
     let _ = servers::reseal_all();
     servers::reload();
     cover::hide(win.widget());
+    crate::ui::shell::set_away(win.widget().is_suspended());
     crate::app::on_unlocked();
     for t in PENDING.with(|p| p.take()) {
         crate::ui::open_target(win, &t);
@@ -390,6 +391,8 @@ pub fn lock_screen(win: &Window) {
     }
     watch_lockout(&p, normal.clone());
     cover::show(win.widget(), &gtk::ScrolledWindow::builder().child(&p.root).hscrollbar_policy(gtk::PolicyType::Never).build());
+    // Behind the lock the page goes quiet, like behind another app.
+    crate::ui::shell::set_away(true);
     p.root.grab_focus();
     // Offered straight away on every lock, once the window is on screen.
     if bio {

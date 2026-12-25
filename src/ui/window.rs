@@ -60,7 +60,7 @@ impl Window {
         });
         // Out of sight (another app in front, the screen off, the window closed to the background):
         // Home Assistant's page goes quiet; back in sight it picks up where it was.
-        win.connect_suspended_notify(|w| crate::ui::shell::set_away(w.is_suspended() || !w.is_visible()));
+        win.connect_suspended_notify(|w| crate::ui::shell::set_away(w.is_suspended() || !w.is_visible() || crate::ui::cover::shown(w)));
         // Closed screens are freed (release.rs).
         crate::ui::release::watch(&win, &nav);
         // Test builds: HOMECTRL_TEST_CLOSE=<secs> closes the window after that long (idle measurements).
@@ -116,7 +116,7 @@ impl Window {
         if locked {
             return;
         }
-        crate::ui::shell::set_away(self.0.win.is_suspended());
+        crate::ui::shell::set_away(self.0.win.is_suspended() || crate::ui::cover::shown(&self.0.win));
         crate::ui::shell::use_active();
     }
 

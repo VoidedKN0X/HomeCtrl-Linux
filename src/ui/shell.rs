@@ -63,6 +63,7 @@ struct Shell {
     /// The page waits for its token.
     asking: Cell<bool>,
     frozen: Cell<bool>,
+    held: Cell<bool>,
     freeze_timer: RefCell<Option<glib::SourceId>>,
     ready_timer: RefCell<Option<glib::SourceId>>,
     command_id: Cell<i64>,
@@ -231,6 +232,7 @@ pub fn page(win: &Window) -> adw::NavigationPage {
         locked_auth: Cell::new(false),
         asking: Cell::new(false),
         frozen: Cell::new(false),
+        held: Cell::new(false),
         freeze_timer: RefCell::new(None),
         ready_timer: RefCell::new(None),
         command_id: Cell::new(1000),
@@ -362,6 +364,7 @@ pub fn set_away(away: bool) {
     if let Some(id) = s.freeze_timer.take() {
         id.remove();
     }
+    s.hold_capture(away);
     if !away {
         if s.frozen.replace(false) {
             s.run("document.dispatchEvent(new Event('resume'));");
@@ -383,7 +386,30 @@ pub fn set_away(away: bool) {
     s.freeze_timer.replace(Some(id));
 }
 
+/// Pauses what the page plays (camera pictures, sound), also inside its components, and plays the same again.
+const PAUSE_MEDIA: &str = "(function(){const h=window.__homectrlPaused=window.__homectrlPaused||new Set();const w=r=>{r.querySelectorAll('*').forEach(e=>{if(e instanceof HTMLMediaElement&&!e.paused){h.add(e);e.pause();}if(e.shadowRoot)w(e.shadowRoot);});};w(document);})();";
+const PLAY_MEDIA: &str = "(function(){const h=window.__homectrlPaused;if(!h)return;h.forEach(e=>{if(e.isConnected)e.play().catch(()=>{});});h.clear();})();";
+
 impl Shell {
+    /// Out of sight, a camera or microphone the page may use hears and sees nothing, and what it plays
+    /// pauses; both go on when you're back.
+    fn hold_capture(&self, away: bool) {
+        use webkit6::MediaCaptureState::{Active, Muted};
+        if self.held.replace(away) == away {
+            return;
+        }
+        let view = self.view.borrow().clone();
+        let Some(v) = view else { return };
+        let (from, to) = if away { (Active, Muted) } else { (Muted, Active) };
+        if v.microphone_capture_state() == from {
+            v.set_microphone_capture_state(to);
+        }
+        if v.camera_capture_state() == from {
+            v.set_camera_capture_state(to);
+        }
+        self.run(if away { PAUSE_MEDIA } else { PLAY_MEDIA });
+    }
+
     fn set_state(&self, st: State) {
         match &st {
             State::Loading => self.stack.set_visible_child_name("splash"),
