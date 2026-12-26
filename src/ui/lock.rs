@@ -62,13 +62,13 @@ pub fn lock_now() {
 }
 
 thread_local! {
-    static PENDING: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    static PENDING: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
 /// A screen asked for while locked (a tapped notification, a link): opened after unlocking, never
-/// on top of the lock screen.
+/// on top of the lock screen. Only the last one: any program can ask, and as often as it likes.
 pub fn open_after_unlock(target: &str) {
-    PENDING.with(|p| p.borrow_mut().push(target.to_string()));
+    PENDING.with(|p| p.replace(Some(target.to_string())));
 }
 
 fn unlocked(win: &Window) {
@@ -84,10 +84,11 @@ fn unlocked(win: &Window) {
     }
     crate::ui::shell::set_away(win.widget().is_suspended());
     crate::app::on_unlocked();
-    for t in PENDING.with(|p| p.take()) {
+    if let Some(t) = PENDING.with(|p| p.take()) {
         crate::ui::open_target(win, &t);
     }
     crate::ui::window::tell_unreadable(win.widget());
+    crate::saved::later();
 }
 
 // ---------------------------------------------------------------- the PIN pad
@@ -541,6 +542,9 @@ pub enum Request {
 /// A PIN screen on top of the app: choose a PIN (twice), change it (current, then new twice) or
 /// confirm it to turn the lock off. `done` runs after success.
 pub fn pin_request(win: &Window, req: Request, done: impl Fn() + 'static) {
+    if (req == Request::Enable) == lock::enabled() && req != Request::Change {
+        return;
+    }
     let (title, intro) = match req {
         Request::Enable => (t("Choose an app PIN"), f("At least {a0} digits, different from your phone's PIN. If you forget it, the only way back in is to sign in to your servers again.", &[("a0", &lock::PIN_MIN)])),
         Request::Change => (t("Change app PIN"), f("At least {a0} digits, different from your phone's PIN.", &[("a0", &lock::PIN_MIN)])),

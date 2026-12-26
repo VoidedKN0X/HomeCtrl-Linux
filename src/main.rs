@@ -27,6 +27,7 @@ mod intact;
 mod live;
 mod notify;
 mod rt;
+mod saved;
 mod sensors;
 // Shared with the other Ctrl apps.
 #[allow(dead_code)]
@@ -151,6 +152,9 @@ fn main() -> gtk::glib::ExitCode {
         string_action(app, "dismiss", |_, target| notify::dismiss(&target));
         string_action(app, "push-action", |_, target| notify::push_action(&target));
         string_action(app, "open-uri", |_, uri| {
+            if !notify::is_web(&uri) {
+                return;
+            }
             gtk::UriLauncher::new(&uri).launch(None::<&gtk::Window>, gio::Cancellable::NONE, |_| {});
         });
         app::start(app);

@@ -118,7 +118,7 @@ fn elapsed() -> i64 {
         .unwrap_or_else(|| gtk::glib::monotonic_time() / 1000)
 }
 
-fn boot_id() -> String {
+pub fn boot_id() -> String {
     std::fs::read_to_string("/proc/sys/kernel/random/boot_id").map(|s| s.trim().to_string()).unwrap_or_default()
 }
 
@@ -217,7 +217,8 @@ pub fn too_easy(pin: &str) -> bool {
 
 /// Turns the lock on with `pin`, making a new vault key. The vault is open afterwards. Slow (PBKDF2).
 pub fn set_up(pin: &str) -> bool {
-    if !valid_pin(pin) {
+    // Never over a lock that's on: that would replace its PIN without asking for it.
+    if !valid_pin(pin) || enabled() {
         return false;
     }
     close();

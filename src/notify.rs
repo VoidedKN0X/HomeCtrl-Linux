@@ -30,6 +30,7 @@ thread_local! {
     static SENSOR_TIMERS: RefCell<HashMap<String, glib::SourceId>> = RefCell::new(HashMap::new());
     static BATTERY: RefCell<Option<(gio::DBusProxy, sensors::Battery, i64)>> = const { RefCell::new(None) };
     static SEEN: RefCell<Option<HashMap<String, HashSet<String>>>> = const { RefCell::new(None) };
+    static BUTTONS: RefCell<Option<Shown>> = const { RefCell::new(None) };
     static LISTENING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// What this process put on screen (a test instance takes it all away when it stops).
     static POSTED: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
@@ -59,6 +60,79 @@ fn save_seen() {
     });
 }
 
+// ---------- The buttons on the notifications that show ----------
+
+/// Any program on the bus can call an action of the app: "push-action" takes only what stands on a button of a
+/// notification HomeCtrl showed. Kept in a file, because a notification outlives the program (not a restart of
+/// the phone: the list of an earlier one is empty).
+type Buttons = Vec<(String, Vec<String>)>;
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct Shown {
+    boot: String,
+    buttons: Buttons,
+}
+impl Shown {
+    fn since(self, boot: String) -> Self {
+        let buttons = if self.boot == boot { self.buttons } else { vec![] };
+        Shown { boot, buttons }
+    }
+}
+const MAX_KEPT: usize = 100;
+
+fn buttons_path() -> std::path::PathBuf {
+    glib::user_data_dir().join(prefs::folder()).join("buttons.json")
+}
+
+fn with_buttons<T>(f: impl FnOnce(&mut Shown) -> T) -> T {
+    BUTTONS.with(|s| {
+        f(s.borrow_mut().get_or_insert_with(|| crate::intact::load::<Shown>(&buttons_path()).since(lock::boot_id())))
+    })
+}
+
+/// Notification `id` now shows these buttons (none: it's gone). False: nothing changed.
+fn set_buttons(all: &mut Buttons, id: &str, targets: Vec<String>) -> bool {
+    let before = all.len();
+    all.retain(|(k, _)| k != id);
+    let changed = all.len() != before || !targets.is_empty();
+    if !targets.is_empty() {
+        all.push((id.to_string(), targets));
+        let over = all.len().saturating_sub(MAX_KEPT);
+        all.drain(..over);
+    }
+    changed
+}
+
+/// The notification with this button, and what it says: server, tag and action ("server|tag|action"; a tag can
+/// have a "|" of its own, so where it ends is known from the notification).
+fn find_button(all: &Buttons, target: &str) -> Option<(String, [String; 3])> {
+    let (sid, rest) = target.split_once('|')?;
+    all.iter().rev().filter(|(_, t)| t.iter().any(|x| x == target)).find_map(|(id, _)| {
+        let tag = id.strip_prefix("push-")?.strip_prefix(sid)?.strip_prefix('-')?;
+        let action = rest.strip_prefix(tag)?.strip_prefix('|')?;
+        Some((id.clone(), [sid, tag, action].map(String::from)))
+    })
+}
+
+/// The notifications with buttons that came from this server.
+fn from_server(all: &Buttons, sid: &str) -> Vec<String> {
+    let start = format!("push-{sid}-");
+    all.iter().filter(|(id, _)| id.starts_with(&start)).map(|(id, _)| id.clone()).collect()
+}
+
+fn keep_buttons(id: &str, targets: Vec<String>) {
+    if with_buttons(|b| set_buttons(&mut b.buttons, id, targets))
+        && let Ok(j) = with_buttons(|b| serde_json::to_vec(b))
+    {
+        let _ = crate::intact::write(&buttons_path(), &j);
+    }
+}
+
+/// The only links a notification's button opens.
+pub fn is_web(uri: &str) -> bool {
+    let u = uri.to_ascii_lowercase();
+    u.starts_with("https://") || u.starts_with("http://")
+}
+
 /// Names and messages stay off the lock screen while the app lock is on (when chosen).
 fn private() -> bool {
     lock::enabled() && prefs::load().private_notifications
@@ -84,11 +158,16 @@ fn send(p: &Post) {
     n.set_priority(if p.high { gio::NotificationPriority::High } else { gio::NotificationPriority::Normal });
     n.set_icon(&gio::ThemedIcon::new(crate::APP_ICON));
     n.set_default_action_and_target_value("app.open", Some(&p.open.to_variant()));
+    let mut shown = vec![];
     if !private() {
         for (label, action, target) in &p.buttons {
             n.add_button_with_target_value(label, action, Some(&target.to_variant()));
+            if action == "app.push-action" {
+                shown.push(target.clone());
+            }
         }
     }
+    keep_buttons(&p.id, shown);
     app.send_notification(Some(&p.id), &n);
     POSTED.with(|x| x.borrow_mut().insert(p.id.clone()));
 }
@@ -98,6 +177,7 @@ fn withdraw(id: &str) {
         app.withdraw_notification(id);
     }
     POSTED.with(|x| x.borrow_mut().remove(id));
+    keep_buttons(id, vec![]);
 }
 
 // ---------------------------------------------------------------- persistent notifications
@@ -195,7 +275,7 @@ fn on_push(server_id: &str, webhook_id: &str, c: &Rc<Conn>, ev: &Value) {
             continue;
         }
         match a["uri"].as_str() {
-            Some(u) if u.starts_with("http") => buttons.push((title, "app.open-uri".to_string(), u.to_string())),
+            Some(u) if is_web(u) => buttons.push((title, "app.open-uri".to_string(), u.to_string())),
             _ => buttons.push((title, "app.push-action".to_string(), format!("{server_id}|{tag}|{action}"))),
         }
     }
@@ -210,10 +290,8 @@ fn on_push(server_id: &str, webhook_id: &str, c: &Rc<Conn>, ev: &Value) {
 
 /// A button on a pushed notification: Home Assistant gets a mobile_app_notification_action event.
 pub fn push_action(target: &str) {
-    let mut parts = target.splitn(3, '|');
-    let (Some(sid), Some(tag), Some(action)) = (parts.next(), parts.next(), parts.next()) else { return };
-    withdraw(&format!("push-{sid}-{tag}"));
-    let (sid, tag, action) = (sid.to_string(), tag.to_string(), action.to_string());
+    let Some((id, [sid, tag, action])) = with_buttons(|b| find_button(&b.buttons, target)) else { return };
+    withdraw(&id);
     rt::spawn_local(async move {
         let Some(reg) = servers::registration(&sid) else { return };
         let Some(session) = api::session(&sid) else { return };
@@ -473,5 +551,71 @@ pub fn forget_server(id: &str) {
     for n in ids {
         withdraw(&format!("pn-{id}-{n}"));
     }
+    for n in with_buttons(|b| from_server(&b.buttons, id)) {
+        withdraw(&n);
+    }
     SUBS.with(|m| m.borrow_mut().remove(id));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn found(b: &Buttons, target: &str) -> Option<String> {
+        find_button(b, target).map(|(id, says)| format!("{id} {}", says.join(" ")))
+    }
+
+    #[test]
+    fn only_a_button_that_shows_is_taken() {
+        let mut b = Buttons::new();
+        assert!(set_buttons(&mut b, "push-s1-door", vec!["s1|door|OPEN".into(), "s1|door|NO".into()]));
+        assert_eq!(found(&b, "s1|door|OPEN").as_deref(), Some("push-s1-door s1 door OPEN"));
+        for other in ["s1|door|ALARM_OFF", "s1|window|OPEN", "s2|door|OPEN", "s1|door", "", "|"] {
+            assert_eq!(found(&b, other), None, "{other}");
+        }
+        // The same notification with other buttons, then gone.
+        set_buttons(&mut b, "push-s1-door", vec!["s1|door|CLOSE".into()]);
+        assert_eq!(found(&b, "s1|door|OPEN"), None);
+        assert!(set_buttons(&mut b, "push-s1-door", vec![]));
+        assert!(b.is_empty() && !set_buttons(&mut b, "push-s1-door", vec![]));
+        for n in 0..MAX_KEPT + 5 {
+            set_buttons(&mut b, &format!("push-s1-n{n}"), vec![format!("s1|n{n}|x")]);
+        }
+        assert_eq!(b.len(), MAX_KEPT);
+        assert!(found(&b, "s1|n4|x").is_none() && found(&b, "s1|n5|x").is_some());
+    }
+
+    #[test]
+    fn a_tag_or_action_with_a_line_in_it() {
+        let mut b = Buttons::new();
+        set_buttons(&mut b, "push-s1-a|b", vec!["s1|a|b|OPEN|NOW".into()]);
+        set_buttons(&mut b, "push-s1-", vec!["s1||NO".into()]);
+        assert_eq!(found(&b, "s1|a|b|OPEN|NOW").as_deref(), Some("push-s1-a|b s1 a|b OPEN|NOW"));
+        assert_eq!(found(&b, "s1||NO").as_deref(), Some("push-s1- s1  NO"));
+    }
+
+    #[test]
+    fn a_removed_server_keeps_none() {
+        let mut b = Buttons::new();
+        for id in ["push-s1-door", "push-s2-door", "push-s1-", "push-s10-door"] {
+            set_buttons(&mut b, id, vec!["x".into()]);
+        }
+        assert_eq!(from_server(&b, "s1"), ["push-s1-door", "push-s1-"]);
+    }
+
+    #[test]
+    fn a_restart_of_the_phone_empties_the_list() {
+        let was = Shown { boot: "one".into(), buttons: vec![("push-s1-door".into(), vec!["s1|door|OPEN".into()])] };
+        let file = serde_json::to_vec(&was).unwrap();
+        let read = |boot: &str| serde_json::from_slice::<Shown>(&file).unwrap().since(boot.into());
+        assert!(found(&read("one").buttons, "s1|door|OPEN").is_some());
+        assert!(read("two").buttons.is_empty() && read("two").boot == "two");
+        assert!(Shown::default().since("two".into()).buttons.is_empty());
+    }
+
+    #[test]
+    fn only_web_links() {
+        assert!(is_web("https://ha.example.com/x") && is_web("HTTP://ha.example.com"));
+        assert!(!is_web("httpfoo://x") && !is_web("file:///etc/passwd") && !is_web("tel:112"));
+    }
 }

@@ -139,6 +139,15 @@ impl Window {
             crate::ui::lock::lock_screen(self);
         }
         tell_unreadable(self.widget());
+        let me = self.clone();
+        crate::saved::on_failure(move || {
+            let now = me.widget().is_visible() && !(crate::data::lock::enabled() && !crate::data::lock::is_open());
+            if now {
+                me.toast(crate::i18n::t("This couldn't be saved. Is this phone's storage full?"));
+            }
+            now
+        });
+        crate::saved::later();
         // Testing hooks (test instances only): HOMECTRL_PAGE=you|settings|entity/light.x|… opens screens
         // at start; test builds also know HOMECTRL_TEST_SOAK and HOMECTRL_TEST_FONT (soak.rs).
         if let Ok(p) = crate::hook!("HOMECTRL_PAGE") {
