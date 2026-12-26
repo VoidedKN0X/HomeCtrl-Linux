@@ -199,5 +199,6 @@
 "App lock: what it saved was damaged, so the lock is off now. Set a PIN again, and sign in again where the app asks for it.": "App-vergrendeling: wat ervan was opgeslagen, was beschadigd, dus de vergrendeling staat nu uit. Stel opnieuw een pincode in, en meld je opnieuw aan waar de app erom vraagt.",
 "Still signed in: this couldn't be saved. Is this phone's storage full?": "Nog aangemeld: dit kon niet worden opgeslagen. Is de opslag van deze telefoon vol?",
 "The server sent this change on to another address ({host}), so it wasn't carried out. Check the server address in HomeCtrl.": "De server stuurde deze wijziging door naar een ander adres ({host}), dus ze is niet uitgevoerd. Controleer het serveradres in HomeCtrl.",
-"This couldn't be saved. Is this phone's storage full?": "Dit kon niet worden opgeslagen. Is de opslag van deze telefoon vol?"
+"This couldn't be saved. Is this phone's storage full?": "Dit kon niet worden opgeslagen. Is de opslag van deze telefoon vol?",
+ "Touch the fingerprint sensor": "Raak de vingerafdruksensor aan"
 }

@@ -127,21 +127,29 @@ fn build(win: &Window, col: &gtk::Box) {
         let fp = widgets::switch_row(t("Unlock with fingerprint"), Some(t("Checked by fprintd on this phone. The PIN is still needed after a restart and every 72 hours.")), Some("auth-fingerprint-symbolic"), fp_on, {
             let (w, c2) = (win.clone(), col.clone());
             move |on| {
-                let (w, c2) = (w.clone(), c2.clone());
-                rt::spawn_local(async move {
-                    if !on {
-                        lock::disable_biometric();
-                        return;
-                    }
-                    let fingers = crate::ui::lock::fingers().await.unwrap_or_default();
-                    let ok = !fingers.is_empty() && crate::ui::lock::verify_fingerprint().await && lock::enable_biometric(&fingers);
-                    if !ok {
-                        w.toast(t("Couldn't set up fingerprint unlock"));
+                if on == lock::biometric_enabled() {
+                    return;
+                }
+                if !on {
+                    lock::disable_biometric();
+                    return;
+                }
+                let (w2, c2) = (w.clone(), c2.clone());
+                crate::ui::lock::pin_request(&w, crate::ui::lock::Request::Fingerprint, move || {
+                    let (w, c2, at) = (w2.clone(), c2.clone(), lock::locks());
+                    w.toast(t("Touch the fingerprint sensor"));
+                    rt::spawn_local(async move {
+                        let ok = crate::ui::lock::verify_fingerprint_since(at).await && lock::enable_biometric(&crate::ui::lock::fingers().await.unwrap_or_default());
+                        if !ok && lock::locks() == at {
+                            w.toast(t("Couldn't set up fingerprint unlock"));
+                        }
                         rebuild(&w, &c2);
-                    }
+                    });
                 });
             }
         });
+        // Left without the PIN: the switch shows the real state again.
+        fp.connect_map(|r| r.set_active(lock::biometric_enabled()));
         if !fp_on {
             let fp2 = fp.clone();
             fp.set_sensitive(false);

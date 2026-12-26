@@ -46,6 +46,16 @@ pub fn bar_button(icon: &str, tooltip: &str) -> gtk::Button {
     b
 }
 
+/// Only the back arrow, for a page that shows its title itself.
+pub fn back_only() -> adw::HeaderBar {
+    let h = bare_header();
+    h.add_css_class("ha-toolbar");
+    let back = bar_button("go-previous-symbolic", t("Back"));
+    back.set_action_name(Some("navigation.pop"));
+    h.pack_start(&back);
+    h
+}
+
 /// A pushed screen with Home Assistant's top bar: the back arrow, the title (and a line above it
 /// for the subtitle, like its breadcrumbs), `content` below. Returns the page and its header (for
 /// actions).

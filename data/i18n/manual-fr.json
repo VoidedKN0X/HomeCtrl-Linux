@@ -199,5 +199,6 @@
 "App lock: what it saved was damaged, so the lock is off now. Set a PIN again, and sign in again where the app asks for it.": "Verrouillage de l'appli : ses données étaient abîmées, le verrouillage est donc désactivé. Choisissez de nouveau un code PIN et reconnectez-vous là où l'appli le demande.",
 "Still signed in: this couldn't be saved. Is this phone's storage full?": "Toujours connecté : impossible d'enregistrer. Le stockage de ce téléphone est-il plein ?",
 "The server sent this change on to another address ({host}), so it wasn't carried out. Check the server address in HomeCtrl.": "Le serveur a renvoyé cette modification vers une autre adresse ({host}), elle n'a donc pas été effectuée. Vérifiez l'adresse du serveur dans HomeCtrl.",
-"This couldn't be saved. Is this phone's storage full?": "Impossible d'enregistrer. Le stockage de ce téléphone est-il plein ?"
+"This couldn't be saved. Is this phone's storage full?": "Impossible d'enregistrer. Le stockage de ce téléphone est-il plein ?",
+ "Touch the fingerprint sensor": "Touchez le capteur d'empreintes"
 }
