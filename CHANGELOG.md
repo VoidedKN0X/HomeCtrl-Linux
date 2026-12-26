@@ -4,6 +4,10 @@ What changed in each release of HomeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.HomeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.11 (2026-12-26)
+
+Buttons on notifications now only do what HomeCtrl itself has shown there; before, another program on the phone could call one of these actions by its name without a tap. Buttons on notifications from before this update do nothing any more; the next notification works as usual. HomeCtrl now says so when a setting can't be saved, for example because the phone's storage is full. Turning on fingerprint unlock asks for your PIN first, and the page that asks for the PIN in Settings has a back button. Tried on the phone with a made-up Home Assistant: the buttons, before and after a restart, a setting that couldn't be saved, and the update from 1.1.10 with a PIN. The fingerprint part was tried with a stand-in reader, not with a real finger.
+
 ## v1.1.10 (2026-12-25)
 
 The keys of the PIN page stay in place while its text changes; at large text, taps could miss. New: short vibrations on switches and PIN keys, and a firmer one for a wrong PIN, in the same places as on Android; what Home Assistant's own pages ask for is passed on too (going by the code). They follow the phone's own feedback setting. Fingerprint not tried.
