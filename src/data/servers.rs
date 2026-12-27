@@ -121,6 +121,25 @@ impl std::fmt::Display for Silent {
 }
 impl std::error::Error for Silent {}
 
+/// There is a saved sign-in, but nothing opens it any more: only a new one helps.
+#[derive(Debug)]
+pub struct Unreadable(&'static str);
+/// The same with the server's name, where it isn't on the screen.
+#[derive(Debug)]
+pub struct UnreadableOf(String);
+impl std::fmt::Display for UnreadableOf {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+impl std::error::Error for UnreadableOf {}
+impl std::fmt::Display for Unreadable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(crate::i18n::t(self.0))
+    }
+}
+impl std::error::Error for Unreadable {}
+
 /// The servers, for every thread of the one HomeCtrl that runs (a second start only wakes the first). What was
 /// found out over the network goes in with [swap].
 static LIST: Mutex<Option<Vec<Server>>> = Mutex::new(None);
@@ -268,16 +287,20 @@ fn unseal(v: &str) -> anyhow::Result<String> {
         return Ok(String::new());
     }
     if lock::is_sealed(v) {
-        // (A lock that was lost took its key along: no PIN opens this any more.)
-        return lock::open(v).ok_or_else(|| if lock::enabled() { anyhow::Error::new(Locked) } else { anyhow::anyhow!("{}", crate::i18n::t(BROKEN)) });
+        let (at, was_open) = (lock::locks(), lock::is_open());
+        return lock::open(v).ok_or_else(|| {
+            // (A lock that was lost took its key along; and open all the time, its key doesn't open this one: no PIN does.)
+            if !lock::enabled() || was_open && lock::is_open() && lock::locks() == at { anyhow::Error::new(Unreadable(BROKEN)) } else { anyhow::Error::new(Locked) }
+        });
     }
     match keys::decrypt_secret(v) {
         Ok(Some(p)) if !p.is_empty() => Ok(p),
-        Ok(_) => anyhow::bail!("{}", crate::i18n::t("The key to your sign-in is gone from this phone's keyring. Sign out of this server and sign in again.")),
+        Ok(_) => Err(anyhow::Error::new(Unreadable(KEY_GONE))),
         Err(()) => Err(anyhow::Error::new(Silent)),
     }
 }
 
+const KEY_GONE: &str = "The key to your sign-in is gone from this phone's keyring. Sign out of this server and sign in again.";
 const BROKEN: &str = "What this phone saved of your sign-in can't be read. Sign out of this server and sign in again.";
 
 pub fn tokens(id: &str) -> anyhow::Result<Tokens> {
@@ -287,7 +310,7 @@ pub fn tokens(id: &str) -> anyhow::Result<Tokens> {
         return Ok(Tokens::default());
     }
     // (Not "signed out".)
-    serde_json::from_str(&plain).map_err(|_| anyhow::anyhow!("{}", crate::i18n::t(BROKEN)))
+    serde_json::from_str(&plain).map_err(|_| anyhow::Error::new(Unreadable(BROKEN)))
 }
 
 /// The sign-in `t` sealed for `s`. It asks the keyring, so not on the main thread; nothing is changed yet.
@@ -340,7 +363,7 @@ pub fn registration(id: &str) -> Option<Registration> {
 pub fn saved_registration(id: &str) -> anyhow::Result<Option<Registration>> {
     let Some(s) = get(id).filter(|s| !s.registration.is_empty()) else { return Ok(None) };
     // (Not "none": Home Assistant would get this phone a second time.)
-    serde_json::from_str(&unseal(&s.registration)?).map(Some).map_err(|_| anyhow::anyhow!("{}", crate::i18n::t(BROKEN)))
+    serde_json::from_str(&unseal(&s.registration)?).map(Some).map_err(|_| anyhow::Error::new(Unreadable(BROKEN)))
 }
 
 /// Which sign-in and registration something over the network began with.
@@ -391,16 +414,21 @@ fn seal_again(id: &str, seal: impl Fn(&Server, &str) -> anyhow::Result<String>) 
 /// Seals every server's secrets the way it should be now (after the app lock or a background
 /// setting changed). Needs the vault open for secrets sealed with it.
 pub fn reseal_all() -> anyhow::Result<()> {
+    // (One that can't be read stays as it is, and doesn't keep the others from being sealed.)
+    let mut first = Ok(());
     for s in list() {
-        seal_again(&s.id, seal_for)?;
+        let r = seal_again(&s.id, seal_for);
+        if first.is_ok() {
+            first = r;
+        }
     }
-    Ok(())
+    first
 }
 
 /// Turning the app lock off: everything goes back to the keyring's key.
 pub fn unseal_all() -> anyhow::Result<()> {
     for s in list() {
-        seal_again(&s.id, |_, plain| keys::encrypt_secret(plain))?;
+        seal_again(&s.id, |_, plain| keys::encrypt_secret(plain)).map_err(|e| if e.is::<Unreadable>() { anyhow::Error::new(UnreadableOf(format!("{}: {e}", s.title()))) } else { e })?;
     }
     // Looked at on disk: not written (disk full), the lock's key is still needed.
     anyhow::ensure!(!read().iter().any(|s| lock::is_sealed(&s.secret) || lock::is_sealed(&s.registration)), "still sealed");

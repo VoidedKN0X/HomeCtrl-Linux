@@ -30,6 +30,7 @@ impl Window {
         toasts.set_child(Some(&nav));
         let win = adw::ApplicationWindow::builder().application(app).title("HomeCtrl").icon_name(crate::APP_ICON).default_width(400).default_height(800).width_request(360).height_request(294).build();
         crate::ui::cover::install(&win, &toasts);
+        crate::ui::widgets::watch_press(&win);
         // For screenshots on a PC: HOMECTRL_SIZE=360x780.
         if let Some((w, h)) = crate::hook!("HOMECTRL_SIZE").ok().and_then(|v| v.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))) {
             win.set_default_size(w, h);
@@ -102,7 +103,7 @@ impl Window {
         toast.set_timeout(4);
         // A long message goes on a second line instead of being cut off.
         if t.chars().count() > 38 {
-            toast.set_custom_title(Some(&gtk::Label::builder().label(t).wrap(true).xalign(0.0).css_classes(["heading"]).build()));
+            toast.set_custom_title(Some(&gtk::Label::builder().label(t).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).xalign(0.0).css_classes(["heading"]).build()));
             toast.set_timeout(6);
         }
         self.0.toasts.add_toast(toast);

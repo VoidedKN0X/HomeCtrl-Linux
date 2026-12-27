@@ -152,7 +152,7 @@ pub fn open(win: &Window, existing: Option<&str>) {
     hint.set_margin_end(32);
     hint.set_margin_top(6);
     col.append(&hint);
-    let status = gtk::Label::builder().wrap(true).xalign(0.0).visible(false).css_classes(["banner"]).build();
+    let status = gtk::Label::builder().wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).xalign(0.0).visible(false).css_classes(["banner"]).build();
     col.append(&status);
     let actions = gtk::Box::new(gtk::Orientation::Vertical, 10);
     actions.set_margin_start(16);

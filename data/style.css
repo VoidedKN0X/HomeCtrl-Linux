@@ -177,7 +177,8 @@ scale.hue highlight { background: transparent; }
 dialog.alert .dialog-contents, dialog > .dialog-contents { border-radius: 30px; }
 sheet, dialog.bottom-sheet sheet { border-top-left-radius: 26px; border-top-right-radius: 26px; }
 popover > contents { border-radius: 16px; box-shadow: none; border: 1px solid var(--ctrl-surface); }
-toast { border-radius: 999px; }
+/* A message of many lines keeps its words inside: as round as on one line, not a circle at its ends. */
+toast { border-radius: 26px; }
 
 /* Groups inside a sheet or a padded column: no extra side margins. */
 .flush-group list.group-body { margin: 0; }

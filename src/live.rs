@@ -203,7 +203,7 @@ async fn pipe(session: Arc<api::Session>, generation: u64, tx: async_channel::Se
                 }
             }
             Err(e) => {
-                let fatal = matches!(e, ApiError::SignedOut | ApiError::Unauthorized | ApiError::Locked);
+                let fatal = matches!(e, ApiError::SignedOut | ApiError::Unauthorized | ApiError::Locked | ApiError::Unreadable(_));
                 if tx.send(In::Down(generation, e)).await.is_err() || fatal {
                     return;
                 }
@@ -397,7 +397,7 @@ impl Conn {
                 self.entity_sub.set(None);
                 crate::debug(&format!("live: down: {e:?}"));
                 self.set_status(match e {
-                    ApiError::SignedOut | ApiError::Unauthorized => Status::SignedOut,
+                    ApiError::SignedOut | ApiError::Unauthorized | ApiError::Unreadable(_) => Status::SignedOut,
                     ApiError::Locked => Status::Locked,
                     e => Status::Offline(e.message()),
                 });

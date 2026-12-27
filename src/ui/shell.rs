@@ -57,6 +57,8 @@ struct Shell {
     base: RefCell<Option<String>>,
     state: RefCell<State>,
     connected: Cell<bool>,
+    /// While [Self::set_state] shows that the saved sign-in can't be opened any more.
+    unreadable: Cell<bool>,
     on_local: Cell<bool>,
     pending: RefCell<Option<Target>>,
     locked_auth: Cell<bool>,
@@ -227,6 +229,7 @@ pub fn page(win: &Window) -> adw::NavigationPage {
         base: RefCell::new(None),
         state: RefCell::new(State::Loading),
         connected: Cell::new(false),
+        unreadable: Cell::new(false),
         on_local: Cell::new(false),
         pending: RefCell::new(None),
         locked_auth: Cell::new(false),
@@ -424,7 +427,7 @@ impl Shell {
                 self.stack.set_visible_child_name("failed");
             }
             State::Failed { text, signed_out, address } => {
-                self.failed_title.set_label(if *signed_out { t("Signed out") } else { t("Can't reach Home Assistant") });
+                self.failed_title.set_label(if *signed_out && self.unreadable.get() { t("Your sign-in can't be read now") } else if *signed_out { t("Signed out") } else { t("Can't reach Home Assistant") });
                 self.failed_text.set_label(text);
                 // Which address was asked: the server's name alone doesn't say whether it was the local or the remote one.
                 let name = self.server.borrow().clone().and_then(|id| servers::get(&id)).map(|s| s.title()).unwrap_or_default();
@@ -983,9 +986,11 @@ impl Shell {
                 }
                 // Locked: the page waits; it gets its token after the unlock.
                 Err(ApiError::Locked) => me.locked_auth.set(true),
-                Err(e @ (ApiError::SignedOut | ApiError::Unauthorized)) => {
+                Err(e @ (ApiError::SignedOut | ApiError::Unauthorized | ApiError::Unreadable(_))) => {
                     me.run(&web::token_failed_js());
+                    me.unreadable.set(matches!(e, ApiError::Unreadable(_)));
                     me.set_state(State::Failed { text: e.message(), signed_out: true, address: None });
+                    me.unreadable.set(false);
                 }
                 Err(e) => {
                     me.run(&web::token_failed_js());

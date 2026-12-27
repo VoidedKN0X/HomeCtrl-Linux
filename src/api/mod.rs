@@ -48,6 +48,8 @@ pub enum ApiError {
     Locked,
     /// The keyring didn't answer: the sign-in can't be read now.
     Silent,
+    /// The saved sign-in can't be opened any more (in words): sign in again.
+    Unreadable(String),
     NoAddress,
     Message(String),
     /// An error result over the WebSocket API: its code ("config_not_found") and message.
@@ -86,7 +88,7 @@ impl ApiError {
             ApiError::Locked => t("HomeCtrl is locked. Unlock it and try again.").into(),
             ApiError::Silent => servers::Silent.to_string(),
             ApiError::NoAddress => t("No address is set for this server.").into(),
-            ApiError::Message(m) => m.clone(),
+            ApiError::Message(m) | ApiError::Unreadable(m) => m.clone(),
             ApiError::Ha(_, m) if !m.is_empty() => m.clone(),
             ApiError::Ha(..) => t("Home Assistant couldn't do that.").into(),
         }
@@ -179,6 +181,9 @@ impl From<anyhow::Error> for ApiError {
         if e.downcast_ref::<servers::Silent>().is_some() {
             return ApiError::Silent;
         }
+        if let Some(e) = e.downcast_ref::<servers::Unreadable>() {
+            return ApiError::Unreadable(e.to_string());
+        }
         match e.downcast::<ApiError>() {
             Ok(a) => a,
             Err(e) => ApiError::Message(e.to_string()),
@@ -241,6 +246,22 @@ fn error_detail(body: &str) -> Option<String> {
     let v: Value = serde_json::from_str(body).ok()?;
     let d = v.get("message").or_else(|| v.get("error_description")).or_else(|| v.get("error"))?;
     Some(d.as_str().map(str::to_owned).unwrap_or_else(|| d.to_string()).chars().take(300).collect())
+}
+
+/// Home Assistant's own no to a refresh token (its auth component knows these three), not a proxy's page or JSON.
+fn signed_out(body: &[u8]) -> bool {
+    serde_json::from_slice::<Value>(body).is_ok_and(|v| matches!(v["error"].as_str(), Some("invalid_grant" | "invalid_request" | "access_denied")))
+}
+
+#[cfg(test)]
+#[test]
+fn only_home_assistants_own_words_are_a_sign_out() {
+    for ours in [r#"{"error": "invalid_grant"}"#, r#"{"error":"invalid_request","error_description":"Invalid client id"}"#, r#"{"error":"access_denied","error_description":"User is not active"}"#] {
+        assert!(signed_out(ours.as_bytes()), "{ours}");
+    }
+    for other in [r#"{"error":"unauthorized"}"#, r#"{"error":{"code":"invalid_grant"}}"#, r#"{"message":"invalid_grant"}"#, r#""invalid_grant""#, "<html>403 Forbidden</html>", "403: Forbidden", ""] {
+        assert!(!signed_out(other.as_bytes()), "{other}");
+    }
 }
 
 pub fn now_secs() -> i64 {
@@ -494,8 +515,9 @@ impl Session {
             .map_err(|e| ApiError::from_reqwest(&e))?;
         let code = r.status().as_u16();
         let body = bytes_at_most(r, 64 * 1024).await?;
-        if code == 400 || code == 401 || code == 403 {
-            return Err(ApiError::SignedOut);
+        if matches!(code, 400 | 401 | 403) {
+            // (Anything else goes on being tried, with longer and longer pauses.)
+            return Err(if signed_out(&body) { ApiError::SignedOut } else { ApiError::NotHomeAssistant });
         }
         if code != 200 {
             return Err(ApiError::Status(code, error_detail(&String::from_utf8_lossy(&body))));

@@ -2,6 +2,8 @@
 //! You: who you are signed in as, the server in use and how it's reached, your servers (switch,
 //! add, set up), the way to Settings, and the About section every Ctrl app ends with.
 
+use std::rc::Rc;
+
 use adw::prelude::*;
 
 use crate::data::servers;
@@ -24,7 +26,7 @@ pub fn open(win: &Window) {
     let texts = gtk::Box::new(gtk::Orientation::Vertical, 4);
     texts.set_valign(gtk::Align::Center);
     texts.set_hexpand(true);
-    let who = gtk::Label::builder().css_classes(["title-row"]).xalign(0.0).wrap(true).build();
+    let who = gtk::Label::builder().css_classes(["title-row"]).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).build();
     let srv = gtk::Label::builder().css_classes(["meta"]).xalign(0.0).wrap(true).build();
     let state_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     texts.append(&who);
@@ -95,7 +97,8 @@ pub fn open(win: &Window) {
         }
     };
     fill_servers();
-    servers::watch(&g.root, fill_servers);
+    let again = widgets::gently(Rc::new(fill_servers));
+    servers::watch(&g.root, move || again());
     // More.
     let more = widgets::Group::new(None);
     if servers::active().is_some_and(|s| s.signed_in()) {
@@ -134,7 +137,7 @@ pub fn open(win: &Window) {
     let w = win.clone();
     b.connect_clicked(move |_| open_uri(&w, SPONSOR_URL));
     foot.append(&b);
-    foot.append(&gtk::Label::builder().label(t("Google-free · Telemetry-free · arm64").to_uppercase()).justify(gtk::Justification::Center).wrap(true).css_classes(["footer-badges"]).build());
+    foot.append(&gtk::Label::builder().label(t("Google-free · Telemetry-free · arm64").to_uppercase()).justify(gtk::Justification::Center).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["footer-badges"]).build());
     foot.append(&gtk::Label::builder().label(format!("HomeCtrl {} · VKNXWorks", env!("CARGO_PKG_VERSION"))).justify(gtk::Justification::Center).wrap(true).css_classes(["meta"]).build());
     col.append(&foot);
     let (page, _) = widgets::page(t("You"), None, &widgets::scroll(&col));

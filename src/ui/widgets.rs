@@ -19,6 +19,67 @@ pub fn label(text: &str, classes: &[&str]) -> gtk::Label {
     l
 }
 
+thread_local! {
+    static WAITING: std::cell::RefCell<Vec<std::rc::Weak<dyn Fn()>>> = const { std::cell::RefCell::new(vec![]) };
+    static PRESSED: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// Sees when a finger or a mouse button goes down on the window and up again, and takes nothing.
+pub fn watch_press(win: &impl IsA<gtk::Widget>) {
+    use gtk::gdk::EventType::*;
+    let c = gtk::EventControllerLegacy::new();
+    c.set_propagation_phase(gtk::PropagationPhase::Capture);
+    c.connect_event(|_, e| {
+        match e.event_type() {
+            ButtonPress | TouchBegin => PRESSED.set(Some(std::time::Instant::now())),
+            ButtonRelease | TouchEnd | TouchCancel => {
+                PRESSED.set(None);
+                draw_waiting();
+            }
+            _ => {}
+        }
+        glib::Propagation::Proceed
+    });
+    win.add_controller(c);
+}
+
+/// What waited for the finger, once the click itself is dealt with. That takes a moment: a switch slides over
+/// first and only then says that it was tapped, and one that is gone by then says nothing. 300 ms are enough for that.
+fn draw_waiting() {
+    glib::timeout_add_local_once(std::time::Duration::from_millis(300), || {
+        for draw in WAITING.with(|l| l.take()) {
+            if let Some(draw) = draw.upgrade() {
+                after_press(&draw);
+            }
+        }
+    });
+}
+
+/// `draw` as [after_press] runs it.
+pub fn gently(draw: Rc<dyn Fn()>) -> Rc<dyn Fn()> {
+    Rc::new(move || after_press(&draw))
+}
+
+/// A finger is on the window. (One that never went up, as far as the window saw, counts for 15 s.)
+fn pressed() -> bool {
+    PRESSED.get().is_some_and(|t| t.elapsed().as_secs() < 15)
+}
+
+/// Runs `draw`, which makes a page's cards anew: now, or as soon as no finger is down. (The button under the finger would go
+/// with its card, and that tap did nothing.)
+fn after_press(draw: &Rc<dyn Fn()>) {
+    if !pressed() {
+        return draw();
+    }
+    let draw = Rc::downgrade(draw);
+    WAITING.with(|l| {
+        let mut l = l.borrow_mut();
+        if !l.iter().any(|d| d.ptr_eq(&draw)) {
+            l.push(draw);
+        }
+    });
+}
+
 /// Mono, upper-case section label (CtrlSectionLabel).
 pub fn section(text: &str) -> gtk::Label {
     gtk::Label::builder().label(text.to_uppercase()).xalign(0.0).css_classes(["ctrl-label"]).ellipsize(gtk::pango::EllipsizeMode::End).build()
@@ -101,7 +162,7 @@ pub fn column() -> gtk::Box {
 
 /// The big title at the top of a tab (CtrlType.PageTitle).
 pub fn page_title(text: &str) -> gtk::Label {
-    gtk::Label::builder().label(text).xalign(0.0).css_classes(["page-title"]).ellipsize(gtk::pango::EllipsizeMode::End).build()
+    gtk::Label::builder().label(text).xalign(0.0).css_classes(["page-title"]).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).build()
 }
 
 // ---------------------------------------------------------------- groups and rows
@@ -121,7 +182,7 @@ impl Group {
         title_l.add_css_class("group-title");
         title_l.set_visible(title.is_some());
         let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list", "group-body"]).build();
-        let footer = gtk::Label::builder().wrap(true).xalign(0.0).css_classes(["group-footer"]).visible(false).build();
+        let footer = gtk::Label::builder().wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).xalign(0.0).css_classes(["group-footer"]).visible(false).build();
         root.append(&title_l);
         root.append(&list);
         root.append(&footer);
@@ -301,7 +362,7 @@ pub fn choose<T: Clone + PartialEq + 'static>(win: &Window, title: &str, body: O
     body_box.set_margin_end(16);
     body_box.set_margin_bottom(22);
     if let Some(b) = body {
-        body_box.append(&gtk::Label::builder().label(b).wrap(true).xalign(0.0).css_classes(["dim-label"]).build());
+        body_box.append(&gtk::Label::builder().label(b).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).xalign(0.0).css_classes(["dim-label"]).build());
     }
     body_box.append(&list);
     sheet(win, &d, &body_box);
@@ -318,6 +379,29 @@ pub fn sheet(win: &Window, d: &adw::Dialog, body: &impl IsA<gtk::Widget>) {
     d.present(Some(win.widget()));
 }
 
+/// The buttons of a question show their whole text, on two lines when it's long in large text.
+fn whole_buttons(w: &gtk::Widget) {
+    if let Some(l) = w.downcast_ref::<gtk::Button>().and_then(|b| b.child()).and_downcast::<gtk::Label>() {
+        l.set_ellipsize(gtk::pango::EllipsizeMode::None);
+        l.set_wrap(true);
+        l.set_justify(gtk::Justification::Center);
+        // (The dialog counts with one line: the room for a second one is asked for when its width is known.)
+        l.add_tick_callback(|l, _| {
+            if l.width() == 0 {
+                return glib::ControlFlow::Continue;
+            }
+            l.set_height_request(l.measure(gtk::Orientation::Vertical, l.width()).1);
+            glib::ControlFlow::Break
+        });
+        return;
+    }
+    let mut c = w.first_child();
+    while let Some(ch) = c {
+        whole_buttons(&ch);
+        c = ch.next_sibling();
+    }
+}
+
 /// Asks before doing something. `destructive` paints the confirm button red.
 pub fn confirm(win: &Window, title: &str, body: Option<&str>, confirm_label: &str, destructive: bool, on: impl Fn() + 'static) {
     let d = adw::AlertDialog::new(Some(title), body);
@@ -330,6 +414,7 @@ pub fn confirm(win: &Window, title: &str, body: Option<&str>, confirm_label: &st
             on();
         }
     });
+    d.connect_map(|d| whole_buttons(d.upcast_ref()));
     d.present(Some(win.widget()));
 }
 
@@ -348,6 +433,7 @@ pub fn ask_text(win: &Window, title: &str, body: Option<&str>, initial: &str, ok
             on(e.text().to_string());
         }
     });
+    d.connect_map(|d| whole_buttons(d.upcast_ref()));
     d.present(Some(win.widget()));
 }
 
@@ -367,6 +453,8 @@ pub fn status_page(icon: &str, title: &str, body: Option<&str>) -> adw::StatusPa
 pub fn status(text: &str, kind: &str) -> gtk::Box {
     let b = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let l = gtk::Label::builder().label(text.to_uppercase()).css_classes(["status-text"]).build();
+    // (Beside the picture on the You page; in large text it was wider than the screen.)
+    crate::ui::fit::number(&l, 172);
     let d = gtk::Box::builder().css_classes(["status-dot"]).valign(gtk::Align::Center).build();
     if !kind.is_empty() {
         l.add_css_class(kind);
@@ -378,7 +466,7 @@ pub fn status(text: &str, kind: &str) -> gtk::Box {
 }
 
 pub fn banner(text: &str, kind: &str) -> gtk::Label {
-    gtk::Label::builder().label(text).wrap(true).xalign(0.0).css_classes(["banner", kind]).build()
+    gtk::Label::builder().label(text).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).xalign(0.0).css_classes(["banner", kind]).build()
 }
 
 /// Removes every child of a box.

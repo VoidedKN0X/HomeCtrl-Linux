@@ -2,8 +2,8 @@
 //! The app's settings: a JSON file in ~/.config/homectrl (homectrl-test with HOMECTRL_TEST=1).
 //! Nothing secret: tokens live sealed in servers.json, the lock's keys in lock.rs.
 
-use std::cell::RefCell;
 use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
 
@@ -106,27 +106,34 @@ pub fn path() -> PathBuf {
     dir().join("settings.json")
 }
 
-thread_local! {
-    static CACHE: RefCell<Option<Prefs>> = const { RefCell::new(None) };
+/// The settings as they are now, one copy for all threads: a thread with an old copy of its own would go on with what was
+/// changed long ago.
+static CACHE: Mutex<Option<Prefs>> = Mutex::new(None);
+/// One change at a time.
+static CHANGING: Mutex<()> = Mutex::new(());
+
+fn cache() -> MutexGuard<'static, Option<Prefs>> {
+    CACHE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// The settings (cached per thread; any thread may call it).
+/// The settings (any thread may call it).
 pub fn load() -> Prefs {
-    if let Some(p) = CACHE.try_with(|c| c.borrow().clone()).ok().flatten() {
+    if let Some(p) = cache().clone() {
         return p;
     }
     let p = crate::intact::load::<Prefs>(&path()).clamp();
-    let _ = CACHE.try_with(|c| c.replace(Some(p.clone())));
-    p
+    // (Changed while it was read: that counts.)
+    cache().get_or_insert(p).clone()
 }
 
 pub fn save(p: &Prefs) {
     crate::saved::json(p, |b| crate::intact::write(&path(), b));
-    let _ = CACHE.try_with(|c| c.replace(Some(p.clone())));
+    *cache() = Some(p.clone());
 }
 
 /// Changes the settings with `f` and saves them.
 pub fn update(f: impl FnOnce(&mut Prefs)) -> Prefs {
+    let _one = CHANGING.lock();
     let mut p = load();
     f(&mut p);
     let p = p.clamp();

@@ -139,7 +139,7 @@ fn build(win: &Window, col: &gtk::Box) {
                     let (w, c2, at) = (w2.clone(), c2.clone(), lock::locks());
                     w.toast(t("Touch the fingerprint sensor"));
                     rt::spawn_local(async move {
-                        let ok = crate::ui::lock::verify_fingerprint_since(at).await && lock::enable_biometric(&crate::ui::lock::fingers().await.unwrap_or_default());
+                        let ok = crate::ui::lock::turn_on_finger(&w, at).await;
                         if !ok && lock::locks() == at {
                             w.toast(t("Couldn't set up fingerprint unlock"));
                         }
@@ -154,7 +154,7 @@ fn build(win: &Window, col: &gtk::Box) {
             let fp2 = fp.clone();
             fp.set_sensitive(false);
             rt::spawn_local(async move {
-                let have = crate::ui::lock::fingerprint_available().await;
+                let have = crate::data::fprint::available().await;
                 fp2.set_sensitive(have);
                 if !have {
                     fp2.set_subtitle(t("Set up a fingerprint on this phone first"));
