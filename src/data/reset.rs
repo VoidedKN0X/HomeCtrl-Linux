@@ -176,10 +176,7 @@ fn erase() -> bool {
     let data = gtk::glib::user_data_dir().join(prefs::folder());
     let autostart = crate::notify::autostart_file();
     let ok = can_go(&prefs::path()) & empty(&prefs::dir(), &["lock.json", "lock.json.copy", "lock.json.tries", "lock.json.writer", "settings.json", MARKER]) & empty(&data, &[]) & empty(&prefs::cache_dir(), &[]) & (std::fs::remove_file(&autostart).is_ok() || !autostart.exists());
-    if ok {
-        keys::delete(keys::CREDENTIALS);
-    }
-    ok
+    ok && keys::delete(keys::CREDENTIALS)
 }
 
 #[cfg(test)]

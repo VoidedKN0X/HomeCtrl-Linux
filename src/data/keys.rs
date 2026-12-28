@@ -97,13 +97,13 @@ fn get_or_make(create: bool, ask: impl Fn(Secret) -> Result<Option<Vec<u8>>, ()>
 }
 
 /// Deletes the key `kind` (turning the app lock off, fingerprint unlock off).
-pub fn delete(kind: &'static str) {
+pub fn delete(kind: &'static str) -> bool {
     if let Ok(mut c) = CACHE.lock() {
         if let Some(m) = c.as_mut() {
             m.remove(kind);
         }
     }
-    let _ = ask(kind, Secret::Delete, WAIT);
+    ask(kind, Secret::Delete, WAIT).is_ok()
 }
 
 /// AES-256-GCM with a random 12-byte nonce in front.
