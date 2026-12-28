@@ -4,6 +4,11 @@ What changed in each release of HomeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.HomeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.13 (2026-12-28)
+
+Long messages at the bottom of the screen are whole with large text. Their first and last lines hung outside the dark bubble and couldn't be read.
+- **Fixed:** Switching to another server far down the You page no longer makes the page jump up.
+
 ## v1.1.12 (2026-12-27)
 
 The page of a proxy or of a Wi-Fi that wants a sign-in is no longer taken for a sign-out by Home Assistant: the live connection goes on trying, with longer and longer pauses; before, it stopped until you opened the app anew (found by reading the code). When a saved sign-in is damaged, the app says so, and the sign-ins of your other servers are still sealed with the PIN. When the app lock comes on while your PIN is being checked or while "Turn off app lock" is still at work, the lock now stays on and the PIN is asked again; before, the lock could go off anyway (found by reading the code). Unlocking with your fingerprint: the app asks for your finger on every lock while it is in front, stops asking when you leave it, and tries once more when another program has the reader. Before, the reader could stay busy after you left, so that nothing else could use it. When the app locks while you are changing your PIN and a finger opens it again, the current PIN is asked first once more; before, a new PIN could be set without it. When you turn on "Unlock with fingerprint" and leave Settings before you touch the reader, the question for your finger ends; before, it went on, and a later touch still turned it on. A setting you change now counts everywhere in the app at once. The delete key of the PIN page has a name for screen readers. Short messages at the bottom are no longer broken inside a word, and long ones stay inside their frame. With very large text, pages are no longer wider than the screen: long words go on a second line.
