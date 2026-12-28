@@ -102,8 +102,14 @@ impl Window {
         let toast = adw::Toast::new(&gtk::glib::markup_escape_text(t));
         toast.set_timeout(4);
         // A long message goes on a second line instead of being cut off.
-        if t.chars().count() > 38 {
-            toast.set_custom_title(Some(&gtk::Label::builder().label(t).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).xalign(0.0).css_classes(["heading"]).build()));
+        // (Fewer characters a line when the text is large: the message is made as high as it needs at the width it would like
+        // to have, so it must never like to be wider than what is left beside its close button.)
+        let chars = (30.0 * 98304.0 / gtk::Settings::default().map_or(98304, |s| s.gtk_xft_dpi()).max(98304) as f64) as i32;
+        if t.chars().count() as i32 > chars {
+            // (No hyphen where an address goes on on the next line: it would look like a part of it.)
+            let plain = gtk::pango::AttrList::new();
+            plain.insert(gtk::pango::AttrInt::new_insert_hyphens(false));
+            toast.set_custom_title(Some(&gtk::Label::builder().label(t).attributes(&plain).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).max_width_chars(chars).xalign(0.0).css_classes(["heading"]).build()));
             toast.set_timeout(6);
         }
         self.0.toasts.add_toast(toast);
