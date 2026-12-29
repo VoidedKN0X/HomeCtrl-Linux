@@ -4,6 +4,14 @@ What changed in each release of HomeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.HomeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.15 (2026-12-30)
+
+**A new icon**, drawn like those of the other Ctrl apps. In the settings a choice such as "Follow system" stays on one line; with very large text it goes under the title, and headings go on in a second line instead of being cut off. Long German words are divided with a hyphen.
+
+**The app lock.** With a keyboard, Enter gives your PIN also when a digit button has the focus; before, it typed that digit. After "Forgot PIN?" and Cancel you can type at once. And "Forgot PIN?" erases nothing any more if you opened the app with your finger while your phone was still asking for its password.
+
+Tested on a PC with the phone's system, without a Home Assistant server: the You page, the settings, a server's own page and "Add server" in German and French in very large text, and in English in normal and very large text; the PIN page with a keyboard, the PIN page and its questions in German and French in very large text upright and on its side; "Forgot PIN?" refused, agreed to, and agreed to after the app was opened by a made-up fingerprint. On a Fairphone 6, with a made-up Home Assistant: the update from an earlier build with a PIN, a wrong and the right PIN, "Forgot PIN?" refused, five starts while locked. Not tried: the phone's own password prompt and fingerprint reader.
+
 ## v1.1.14 (2026-12-29)
 
 when you turn the phone while typing, or the keyboard opens, the field you type in stays in sight and you go on typing in it.
