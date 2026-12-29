@@ -54,6 +54,9 @@ Assistant gets new features.
   server.
 - **Desktop actions** (long-press the icon): Notifications, Home Assistant's settings; and `homectrl://`
   links (`homectrl://entity/light.kitchen`, `homectrl://dashboard/lovelace/1`).
+- **Short vibrations** when you flip a switch or type your PIN in HomeCtrl's own screens, and where Home
+  Assistant's pages ask for them; a firmer one after a wrong PIN. They follow the phone's own feedback
+  setting (feedbackd): on silent nothing vibrates. The app has no switch of its own for them.
 - **App lock** with a PIN and optional fingerprint, private notifications, settings backup, and English,
   Dutch, French and German for HomeCtrl's own screens (Home Assistant's pages use the language of your
   Home Assistant profile).
