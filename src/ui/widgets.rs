@@ -339,7 +339,9 @@ pub fn secondary_button(text: &str) -> gtk::Button {
 
 pub fn icon_label_button(icon: &str, text: &str, classes: &[&str]) -> gtk::Button {
     let b = gtk::Button::new();
-    b.set_child(Some(&adw::ButtonContent::builder().icon_name(icon).label(text).can_shrink(true).build()));
+    b.set_child(Some(&adw::ButtonContent::builder().icon_name(icon).label(text).build()));
+    // (With large text the words take more lines; they ended in "…".)
+    crate::ui::fit::button(&b);
     for c in classes {
         b.add_css_class(c);
     }
@@ -464,12 +466,15 @@ pub fn status(text: &str, kind: &str) -> gtk::Box {
     let l = gtk::Label::builder().label(text.to_uppercase()).css_classes(["status-text"]).build();
     // (Beside the picture on the You page; in large text it was wider than the screen.)
     crate::ui::fit::number(&l, 172);
+    // (It gets smaller only after the phone was turned upright, and the window had taken the width of the whole line by then and
+    // kept it. In here the line asks for no width of its own.)
+    let hold = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::External).vscrollbar_policy(gtk::PolicyType::Never).propagate_natural_width(true).propagate_natural_height(true).focusable(false).can_target(false).child(&l).build();
     let d = gtk::Box::builder().css_classes(["status-dot"]).valign(gtk::Align::Center).build();
     if !kind.is_empty() {
         l.add_css_class(kind);
         d.add_css_class(kind);
     }
-    b.append(&l);
+    b.append(&hold);
     b.append(&d);
     b
 }

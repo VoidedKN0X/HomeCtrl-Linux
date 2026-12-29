@@ -28,7 +28,9 @@ impl Window {
         let nav = adw::NavigationView::new();
         let toasts = adw::ToastOverlay::new();
         toasts.set_child(Some(&nav));
-        let win = adw::ApplicationWindow::builder().application(app).title("HomeCtrl").icon_name(crate::APP_ICON).default_width(400).default_height(800).width_request(360).height_request(294).build();
+        let win = adw::ApplicationWindow::builder().application(app).title("HomeCtrl").icon_name(crate::APP_ICON).default_width(400).default_height(800).width_request(360).height_request(120).build();
+        crate::ui::calm::dialogs(&win);
+        crate::ui::inview::pages(&win);
         crate::ui::cover::install(&win, &toasts);
         crate::ui::widgets::watch_press(&win);
         // For screenshots on a PC: HOMECTRL_SIZE=360x780.
