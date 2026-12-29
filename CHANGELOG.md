@@ -4,6 +4,18 @@ What changed in each release of HomeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.HomeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.14 (2026-12-29)
+
+when you turn the phone while typing, or the keyboard opens, the field you type in stays in sight and you go on typing in it.
+
+**Fixed:** in the largest text size, the You page became wider than the screen after you turned the phone upright, so its right edge was cut off. And "Support HomeCtrl" shows all its words, also in German.
+
+**Fixed:** "Forgot PIN?" only says it is done when HomeCtrl's key is gone from the keyring too. If the keyring doesn't answer, the app lock stays on and you can try again.
+
+**Fixed:** the app PIN and the saved sign-ins survive a change of the phone's keyring service (from gnome-keyring to oo7). Before, a PIN changed after such a switch could end up in the keyring twice. Found by testing on a PC. Also closed: in rare cases a check at the start could keep the app from opening (seen in another Ctrl app, not in this one).
+
+Checked on a Fairphone 6 with a made-up server: update from 1.1.13 with a PIN, a wrong PIN refused, still signed in. The rest was checked on a PC with the phone's system. Not tried: turning the phone itself, and scrolling with a real finger.
+
 ## v1.1.13 (2026-12-28)
 
 Long messages at the bottom of the screen are whole with large text. Their first and last lines hung outside the dark bubble and couldn't be read.
