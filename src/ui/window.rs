@@ -173,7 +173,11 @@ impl Window {
                 let w = self.clone();
                 (name, Rc::new(move || crate::ui::open_target(&w, target)))
             };
-            crate::ui::soak::start(self.widget(), "HOMECTRL_TEST_SOAK", "HOMECTRL_TEST_FONT", vec![step("you", "you"), step("settings", "settings"), step("server", "server"), step("add-server", "add-server")]);
+            crate::ui::soak::start(self.widget(), "HOMECTRL_TEST_SOAK", "HOMECTRL_TEST_FONT", vec![step("you", "you"), step("settings", "settings"), {
+                // (The active server's own page: "server" alone opens the You page.)
+                let w = self.clone();
+                ("server", Rc::new(move || crate::ui::open_target(&w, &servers::active().map_or("server".to_string(), |s| format!("server/{}", s.id)))))
+            }, step("add-server", "add-server")]);
         }
     }
 

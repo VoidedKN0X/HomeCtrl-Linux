@@ -85,7 +85,7 @@ fn build(win: &Window, col: &gtk::Box) {
     backup_group(win, col);
 
     // Privacy and security.
-    let g = widgets::Group::new(Some(t("Privacy and security"))).with_footer(t("HomeCtrl has no analytics or tracking. It only connects to the Home Assistant servers you add."));
+    let g = widgets::Group::new(Some(t("Privacy and security"))).with_footer(t("HomeCtrl has no analytics or tracking. It only connects to the Home Assistant servers you add. What your dashboards show from other websites is loaded from there."));
     {
         let (w, c2) = (win.clone(), col.clone());
         g.add(&widgets::switch_row(

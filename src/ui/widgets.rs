@@ -88,9 +88,9 @@ fn after_press(draw: &Rc<dyn Fn()>) {
     });
 }
 
-/// Mono, upper-case section label (CtrlSectionLabel).
+/// Mono, upper-case section label (CtrlSectionLabel). A long one goes on in the next line (German, French in large text).
 pub fn section(text: &str) -> gtk::Label {
-    gtk::Label::builder().label(text.to_uppercase()).xalign(0.0).css_classes(["ctrl-label"]).ellipsize(gtk::pango::EllipsizeMode::End).build()
+    gtk::Label::builder().label(text.to_uppercase()).xalign(0.0).css_classes(["ctrl-label"]).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).build()
 }
 
 /// "HomeCtrl" in the muted title style, top left on main screens (CtrlWordmark).
@@ -293,18 +293,29 @@ pub fn switch_row(title: &str, subtitle: Option<&str>, icon: Option<&str>, activ
 pub fn choice_row<T: Clone + PartialEq + 'static>(win: &Window, title: &str, icon: Option<&str>, options: Vec<(T, String)>, selected: T, on: impl Fn(T) + 'static) -> adw::ActionRow {
     let current = options.iter().find(|(v, _)| *v == selected).map(|(_, l)| l.clone()).unwrap_or_default();
     let r = row(title, None, icon);
-    let value = gtk::Label::builder().label(&current).css_classes(["meta"]).wrap(true).justify(gtk::Justification::Right).xalign(1.0).max_width_chars(14).build();
-    r.add_suffix(&value);
+    let value = gtk::Label::builder().label(&current).css_classes(["meta"]).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).natural_wrap_mode(gtk::NaturalWrapMode::None).justify(gtk::Justification::Right).xalign(1.0).build();
+    // Large text: the value goes under the title. Beside it, it left the title too little room.
+    let under = gtk::Settings::default().map_or(98304, |s| s.gtk_xft_dpi()) > 126_812; // (98304 * 1.29, as in the other Ctrl apps)
+    if under {
+        r.set_subtitle(&esc(&current));
+    } else {
+        r.add_suffix(&value);
+    }
     r.add_suffix(&gtk::Image::builder().icon_name("go-next-symbolic").css_classes(["dim-label"]).build());
     r.set_activatable(true);
     let state = Rc::new(RefCell::new(selected));
     let on = Rc::new(on);
     let (w, t2) = (win.clone(), title.to_string());
-    r.connect_activated(move |_| {
+    r.connect_activated(move |r| {
+        let r = r.clone();
         let (value, state, on, options) = (value.clone(), state.clone(), on.clone(), options.clone());
         let sel = state.borrow().clone();
         choose(&w, &t2, None, options.clone(), Some(sel), move |v| {
-            value.set_label(&options.iter().find(|(x, _)| *x == v).map(|(_, l)| l.clone()).unwrap_or_default());
+            let l = options.iter().find(|(x, _)| *x == v).map(|(_, l)| l.clone()).unwrap_or_default();
+            value.set_label(&l);
+            if under {
+                r.set_subtitle(&esc(&l));
+            }
             state.replace(v.clone());
             on(v);
         });

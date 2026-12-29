@@ -27,7 +27,7 @@ pub fn open(win: &Window) {
     texts.set_valign(gtk::Align::Center);
     texts.set_hexpand(true);
     let who = gtk::Label::builder().css_classes(["title-row"]).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).build();
-    let srv = gtk::Label::builder().css_classes(["meta"]).xalign(0.0).wrap(true).build();
+    let srv = gtk::Label::builder().css_classes(["meta"]).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).build();
     let state_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     texts.append(&who);
     texts.append(&srv);

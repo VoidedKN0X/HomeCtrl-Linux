@@ -55,7 +55,7 @@
 "Home Assistant refused the access token. Sign in again.": "Home Assistant weigerde het toegangstoken. Meld je opnieuw aan.",
 "Home Assistant settings": "Instellingen van Home Assistant",
 "HomeCtrl follows the phone's language: English, Dutch, French or German. Change it in the phone's settings.": "HomeCtrl volgt de taal van je telefoon: Engels, Nederlands, Frans of Duits. Wijzig die in de instellingen van je telefoon.",
-"HomeCtrl has no analytics or tracking. It only connects to the Home Assistant servers you add.": "HomeCtrl heeft geen analyses of tracking. Het maakt alleen verbinding met de Home Assistant-servers die je toevoegt.",
+"HomeCtrl has no analytics or tracking. It only connects to the Home Assistant servers you add. What your dashboards show from other websites is loaded from there.": "HomeCtrl heeft geen analyses of tracking. Het maakt alleen verbinding met de Home Assistant-servers die je toevoegt. Wat je dashboards van andere websites tonen, wordt daarvandaan geladen.",
 "HomeCtrl is locked": "HomeCtrl is vergrendeld",
 "HomeCtrl is locked. Unlock it and try again.": "HomeCtrl is vergrendeld. Ontgrendel het en probeer opnieuw.",
 "HomeCtrl opens them": "HomeCtrl opent ze",
@@ -200,5 +200,7 @@
 "Still signed in: this couldn't be saved. Is this phone's storage full?": "Nog aangemeld: dit kon niet worden opgeslagen. Is de opslag van deze telefoon vol?",
 "The server sent this change on to another address ({host}), so it wasn't carried out. Check the server address in HomeCtrl.": "De server stuurde deze wijziging door naar een ander adres ({host}), dus ze is niet uitgevoerd. Controleer het serveradres in HomeCtrl.",
 "This couldn't be saved. Is this phone's storage full?": "Dit kon niet worden opgeslagen. Is de opslag van deze telefoon vol?",
- "Touch the fingerprint sensor": "Raak de vingerafdruksensor aan"
+ "Touch the fingerprint sensor": "Raak de vingerafdruksensor aan",
+"Confirm with your phone's password": "Bevestig met het wachtwoord van je telefoon",
+"Couldn't confirm it's you. Nothing was deleted.": "Kon niet bevestigen dat jij het bent. Er is niets verwijderd."
 }

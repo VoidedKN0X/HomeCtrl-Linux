@@ -55,7 +55,7 @@
 "Home Assistant refused the access token. Sign in again.": "Home Assistant a refusé le jeton d'accès. Reconnectez-vous.",
 "Home Assistant settings": "Paramètres de Home Assistant",
 "HomeCtrl follows the phone's language: English, Dutch, French or German. Change it in the phone's settings.": "HomeCtrl suit la langue du téléphone : anglais, néerlandais, français ou allemand. Modifiez-la dans les réglages du téléphone.",
-"HomeCtrl has no analytics or tracking. It only connects to the Home Assistant servers you add.": "HomeCtrl n'a ni statistiques ni pistage. Elle ne se connecte qu'aux serveurs Home Assistant que vous ajoutez.",
+"HomeCtrl has no analytics or tracking. It only connects to the Home Assistant servers you add. What your dashboards show from other websites is loaded from there.": "HomeCtrl n'a ni statistiques ni pistage. Elle ne se connecte qu'aux serveurs Home Assistant que vous ajoutez. Ce que vos tableaux de bord affichent d'autres sites web est chargé depuis ces sites.",
 "HomeCtrl is locked": "HomeCtrl est verrouillée",
 "HomeCtrl is locked. Unlock it and try again.": "HomeCtrl est verrouillée. Déverrouillez-la et réessayez.",
 "HomeCtrl opens them": "HomeCtrl les ouvre",
@@ -200,5 +200,7 @@
 "Still signed in: this couldn't be saved. Is this phone's storage full?": "Toujours connecté : impossible d'enregistrer. Le stockage de ce téléphone est-il plein ?",
 "The server sent this change on to another address ({host}), so it wasn't carried out. Check the server address in HomeCtrl.": "Le serveur a renvoyé cette modification vers une autre adresse ({host}), elle n'a donc pas été effectuée. Vérifiez l'adresse du serveur dans HomeCtrl.",
 "This couldn't be saved. Is this phone's storage full?": "Impossible d'enregistrer. Le stockage de ce téléphone est-il plein ?",
- "Touch the fingerprint sensor": "Touchez le capteur d'empreintes"
+ "Touch the fingerprint sensor": "Touchez le capteur d'empreintes",
+"Confirm with your phone's password": "Confirmez avec le mot de passe de votre téléphone",
+"Couldn't confirm it's you. Nothing was deleted.": "Impossible de confirmer que c'est vous. Rien n'a été supprimé."
 }
