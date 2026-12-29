@@ -212,13 +212,13 @@ Native apps for self-hosted services and everyday tools, all with the same desig
 
 ## License
 
-GPL-3.0-only, like the other Ctrl apps. The bundled Material Design Icons (data/mdi.tsv) are
-Pictogrammers' work under the Apache License 2.0.
+GPL-3.0-only, like the other Ctrl apps.
 
-The custom cards are native reimplementations of the work of their authors, whose designs, options
-and behaviour they follow: the Bambu Lab cards by Greg Hesp and contributors
-(greghesp/ha-bambulab-cards, ISC; shipped with ha-bambulab, MIT), the Chromecast with Google TV remote card by schilea
-(schilea/ccwgtv-remote-card, MIT), the universal remote card by Nerwyn (Nerwyn/android-tv-card,
-Apache-2.0) and the vacuum map card by Piotr Machowski
-(PiotrMachowski/lovelace-xiaomi-vacuum-map-card, MIT), whose vacuum platform templates are bundled
-in data/vacuum-platforms.json (MIT, Copyright (c) 2021 Piotr Machowski).
+HomeCtrl 1.0 drew some custom cards itself. Home Assistant's own pages show them now, but parts of
+that work are still in this repo (styles in data/style.css, and data/vacuum-platforms.json). They
+follow the designs, options and behaviour of these authors' work: the Bambu Lab cards by Greg Hesp
+and contributors (greghesp/ha-bambulab-cards, ISC; shipped with ha-bambulab, MIT), the Chromecast
+with Google TV remote card by schilea (schilea/ccwgtv-remote-card, MIT), the universal remote card
+by Nerwyn (Nerwyn/android-tv-card, Apache-2.0) and the vacuum map card by Piotr Machowski
+(PiotrMachowski/lovelace-xiaomi-vacuum-map-card, MIT), whose vacuum platform templates are in
+data/vacuum-platforms.json (MIT, Copyright (c) 2021 Piotr Machowski).
