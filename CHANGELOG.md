@@ -6,13 +6,13 @@ This file follows the release list in the app's AppStream metadata (`data/com.vk
 
 ## v1.1.18 (2026-12-30)
 
-when you closed the question for the keyring's password, "Try again" on the page "Your sign-in can't be read now" did nothing. It now asks for the password once more.
+**Fixed:** when you closed the question for the keyring's password, "Try again" on the page "Your sign-in can't be read now" did nothing. It now asks for the password once more.
 
 Checked on a PC with the phone's system and a made-up server: the keyring's password refused, "Try again", the password, and the page is there; 400 starts one after another, half of them with the app lock on and half on one processor core. On a Fairphone 6: updated from the last version with an app PIN, a wrong and the right PIN, five starts. Not tried: a real finger on the screen.
 
 ## v1.1.17 (2026-12-30)
 
-turning the app lock off could lose a sign-in that was renewed at that very moment: you then had to sign in to that server again. It is now kept.
+**Fixed:** turning the app lock off could lose a sign-in that was renewed at that very moment: you then had to sign in to that server again. It is now kept.
 
 **Fixed:** a PIN typed while the phone asks for the keyring's password now says "Waiting for the keyring", and HomeCtrl opens by itself after the answer.
 
@@ -34,7 +34,7 @@ Tested on a PC with the phone's system, without a Home Assistant server: the You
 
 ## v1.1.14 (2026-12-29)
 
-when you turn the phone while typing, or the keyboard opens, the field you type in stays in sight and you go on typing in it.
+**Better:** when you turn the phone while typing, or the keyboard opens, the field you type in stays in sight and you go on typing in it.
 
 **Fixed:** in the largest text size, the You page became wider than the screen after you turned the phone upright, so its right edge was cut off. And "Support HomeCtrl" shows all its words, also in German.
 
@@ -57,7 +57,7 @@ Checked on a PC with the phone's system: the pages at three text sizes in four l
 
 ## v1.1.11 (2026-12-26)
 
-Buttons on notifications now only do what HomeCtrl itself has shown there; before, another program on the phone could call one of these actions by its name without a tap. Buttons on notifications from before this update do nothing any more; the next notification works as usual. HomeCtrl now says so when a setting can't be saved, for example because the phone's storage is full. Turning on fingerprint unlock asks for your PIN first, and the page that asks for the PIN in Settings has a back button. Tried on the phone with a made-up Home Assistant: the buttons, before and after a restart, a setting that couldn't be saved, and the update from 1.1.10 with a PIN. The fingerprint part was tried with a stand-in reader, not with a real finger.
+**Fixed:** Buttons on notifications now only do what HomeCtrl itself has shown there; before, another program on the phone could call one of these actions by its name without a tap. Buttons on notifications from before this update do nothing any more; the next notification works as usual. HomeCtrl now says so when a setting can't be saved, for example because the phone's storage is full. Turning on fingerprint unlock asks for your PIN first, and the page that asks for the PIN in Settings has a back button. Tried on the phone with a made-up Home Assistant: the buttons, before and after a restart, a setting that couldn't be saved, and the update from 1.1.10 with a PIN. The fingerprint part was tried with a stand-in reader, not with a real finger.
 
 ## v1.1.10 (2026-12-25)
 
@@ -65,7 +65,7 @@ The keys of the PIN page stay in place while its text changes; at large text, ta
 
 ## v1.1.9 (2026-12-25)
 
-Signing out and removing a server now only count when they are really saved on the phone; if that isn't possible, HomeCtrl says that you are still signed in. An answer from Home Assistant that arrives after you signed out or removed the server no longer brings the sign-in back. After signing out, the start page shows that you are signed out, with a button to sign in again, where it used to keep a turning circle. When a file of HomeCtrl can't be read (servers, settings, the app lock's own file), a copy of it is kept first, HomeCtrl goes on with what could be read and says so once, and the app lock stays on. When you sign out of the last server, the kept copies of a damaged server list go too. When Home Assistant sends a change on to another address, HomeCtrl no longer takes that for done: it says that the change wasn't carried out and to check the server address. Seen on a Fairphone 6 with a made-up server: the update with an app PIN set, damaged files with the message about them, signing out refused while nothing could be saved, and signing out and removing the server while an answer was held back, with a restart after signing out. A notification registration that ends after signing out, and changes sent on to another address, were only tried in automatic tests. A real Home Assistant and fingerprint unlock were not tried.
+**Fixed:** Signing out and removing a server now only count when they are really saved on the phone; if that isn't possible, HomeCtrl says that you are still signed in. An answer from Home Assistant that arrives after you signed out or removed the server no longer brings the sign-in back. After signing out, the start page shows that you are signed out, with a button to sign in again, where it used to keep a turning circle. When a file of HomeCtrl can't be read (servers, settings, the app lock's own file), a copy of it is kept first, HomeCtrl goes on with what could be read and says so once, and the app lock stays on. When you sign out of the last server, the kept copies of a damaged server list go too. When Home Assistant sends a change on to another address, HomeCtrl no longer takes that for done: it says that the change wasn't carried out and to check the server address. Seen on a Fairphone 6 with a made-up server: the update with an app PIN set, damaged files with the message about them, signing out refused while nothing could be saved, and signing out and removing the server while an answer was held back, with a restart after signing out. A notification registration that ends after signing out, and changes sent on to another address, were only tried in automatic tests. A real Home Assistant and fingerprint unlock were not tried.
 
 ## v1.1.8 (2026-12-25)
 
@@ -73,7 +73,7 @@ Video on your Home Assistant pages played on while HomeCtrl was locked or behind
 
 ## v1.1.7 (2026-12-24)
 
-HomeCtrl tries all addresses a server name has side by side, so one that doesn't answer no longer holds up the others.
+**Fixed:** HomeCtrl tries all addresses a server name has side by side, so one that doesn't answer no longer holds up the others.
 Fixed: when "Sign in again" can't be saved, the server you had stays, and HomeCtrl says what went wrong. It no longer stands still while this phone's keyring is slow, and a full storage is noticed.
 Fixed: the app lock now covers everything of HomeCtrl, open dialogs included. After unlocking, what was open and typed is still there.
 Fixed: opening a menu no longer counts as leaving the app, so it doesn't lock HomeCtrl.
@@ -87,7 +87,7 @@ Fixed: the wait after wrong PINs goes on while the app is closed, and doesn't st
 
 ## v1.1.5 (2026-12-24)
 
-save your settings to a file and restore them, also from HomeCtrl on Android (never your servers, sign-in or PIN). The You page now has Report a bug, Source code, Licence and Support. Long messages at the bottom of the screen are fully readable.
+**New:** save your settings to a file and restore them, also from HomeCtrl on Android (never your servers, sign-in or PIN). The You page now has Report a bug, Source code, Licence and Support. Long messages at the bottom of the screen are fully readable.
 
 ## v1.1.4 (2026-12-23)
 
@@ -103,11 +103,11 @@ Fixed: at large text, the German page for adding a server was wider than the scr
 
 ## v1.1.1 (2026-12-22)
 
-when the server or a service in front of it (Cloudflare, a proxy) answers with an error, HomeCtrl's error page now shows the error number and which address was used, with a button to open that address in the browser. Pages are no longer fetched ahead of time, which Cloudflare answers with error 503, and such an answer can never replace the page you are looking at.
+**Changed:** when the server or a service in front of it (Cloudflare, a proxy) answers with an error, HomeCtrl's error page now shows the error number and which address was used, with a button to open that address in the browser. Pages are no longer fetched ahead of time, which Cloudflare answers with error 503, and such an answer can never replace the page you are looking at.
 
 ## v1.1.0 (2026-12-22)
 
-HomeCtrl is rebuilt. It used to redraw a part of Home Assistant itself, so most custom cards, themes, the settings pages, add-ons, energy graphs and dashboard editing were missing. From this version it shows Home Assistant's own pages, straight from your server, inside the app: everything Home Assistant can do is there. Your servers, sign-in, app lock and settings are kept; you don't have to sign in again. Signing in now happens on Home Assistant's own page inside HomeCtrl instead of in the browser. Only your server's two addresses can fill the window or receive an access token; other websites open in your browser, and what your dashboards embed from elsewhere loads without your sign-in. Each server's pages keep their data in a private folder of their own that is deleted when you sign out. Both addresses of a server are tried at once at start, so away from home you no longer wait for the local one. When the window is out of sight the page closes its connection, so nothing runs in the background unless you turned notifications or sensors on. Downloads go to your Downloads folder; the camera and microphone are only offered when a page of your Home Assistant asks, and HomeCtrl asks you first. Gone: HomeCtrl's own by-area layout and favourites, the natively drawn dashboards and cards, the separate Assist screen and showing the last dashboards offline; Home Assistant's own pages take their place. Also fixed: a notification connection that was closed no longer reopens itself. HomeCtrl now needs the webkit2gtk-6.0 package (the apk package pulls it in).
+**Changed:** HomeCtrl is rebuilt. It used to redraw a part of Home Assistant itself, so most custom cards, themes, the settings pages, add-ons, energy graphs and dashboard editing were missing. From this version it shows Home Assistant's own pages, straight from your server, inside the app: everything Home Assistant can do is there. Your servers, sign-in, app lock and settings are kept; you don't have to sign in again. Signing in now happens on Home Assistant's own page inside HomeCtrl instead of in the browser. Only your server's two addresses can fill the window or receive an access token; other websites open in your browser, and what your dashboards embed from elsewhere loads without your sign-in. Each server's pages keep their data in a private folder of their own that is deleted when you sign out. Both addresses of a server are tried at once at start, so away from home you no longer wait for the local one. When the window is out of sight the page closes its connection, so nothing runs in the background unless you turned notifications or sensors on. Downloads go to your Downloads folder; the camera and microphone are only offered when a page of your Home Assistant asks, and HomeCtrl asks you first. Gone: HomeCtrl's own by-area layout and favourites, the natively drawn dashboards and cards, the separate Assist screen and showing the last dashboards offline; Home Assistant's own pages take their place. Also fixed: a notification connection that was closed no longer reopens itself. HomeCtrl now needs the webkit2gtk-6.0 package (the apk package pulls it in).
 
 ## v1.0.6 (2026-12-16)
 
