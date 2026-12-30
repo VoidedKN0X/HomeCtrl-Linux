@@ -247,7 +247,11 @@ pub fn page(win: &Window) -> adw::NavigationPage {
     if let Some(old) = SHELL.with(|c| c.replace(Some(s.clone()))) {
         old.destroy_view();
     }
-    retry.connect_clicked(|_| reload());
+    retry.connect_clicked(|_| {
+        // (The keyring's question was refused: it is asked once more.)
+        crate::data::guard::ask_again();
+        reload();
+    });
     // The address that failed, in the browser: to see what the server says there.
     browser.connect_clicked(|_| {
         let Some(s) = shell() else { return };
