@@ -4,6 +4,12 @@ What changed in each release of HomeCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.HomeCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.1.18 (2026-12-30)
+
+when you closed the question for the keyring's password, "Try again" on the page "Your sign-in can't be read now" did nothing. It now asks for the password once more.
+
+Checked on a PC with the phone's system and a made-up server: the keyring's password refused, "Try again", the password, and the page is there; 400 starts one after another, half of them with the app lock on and half on one processor core. On a Fairphone 6: updated from the last version with an app PIN, a wrong and the right PIN, five starts. Not tried: a real finger on the screen.
+
 ## v1.1.17 (2026-12-30)
 
 turning the app lock off could lose a sign-in that was renewed at that very moment: you then had to sign in to that server again. It is now kept.
