@@ -103,6 +103,8 @@ struct Pad {
     confirm: gtk::Button,
     bottom: gtk::Box,
     keys: gtk::Grid,
+    /// A PIN is being checked and the keyring takes its time: the message says so.
+    waits: Cell<bool>,
 }
 
 fn pad(title: &str) -> Rc<Pad> {
@@ -134,7 +136,7 @@ fn pad(title: &str) -> Rc<Pad> {
     let bottom = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).halign(gtk::Align::Center).build();
     root.append(&confirm);
     root.append(&bottom);
-    Rc::new(Pad { root, message, room, dots, pin: Rc::new(RefCell::new(String::new())), confirm, bottom, keys })
+    Rc::new(Pad { root, message, room, dots, pin: Rc::new(RefCell::new(String::new())), confirm, bottom, keys, waits: Cell::new(false) })
 }
 
 impl Pad {
@@ -379,7 +381,7 @@ fn lockout_tick(p: &Pad, normal: &Rc<dyn Fn() -> String>) -> bool {
         p.keys.set_sensitive(false);
         true
     } else {
-        if !p.keys.is_sensitive() {
+        if !p.keys.is_sensitive() && !p.waits.get() {
             p.keys.set_sensitive(true);
             p.set_message(&normal(), false);
         }
@@ -484,7 +486,18 @@ pub fn lock_screen(win: &Window) {
             let (p, win, checking) = (p.clone(), win.clone(), checking.clone());
             rt::spawn_local(async move {
                 // Slow on purpose (it makes guessing slow too), so off the main thread.
-                let r = rt::run(async move { tokio::task::spawn_blocking(move || lock::unlock_with_pin(&entered)).await.unwrap_or(lock::PinResult::Wrong) }).await;
+                let mut check = Box::pin(rt::run(async move { tokio::task::spawn_blocking(move || lock::unlock_with_pin(&entered)).await.unwrap_or(lock::PinResult::Wrong) }));
+                let r = match glib::future_with_timeout(std::time::Duration::from_secs(3), &mut check).await {
+                    Ok(r) => r,
+                    // Its password question may be up for two minutes: the pad says what it waits for.
+                    Err(_) => {
+                        p.waits.set(true);
+                        p.set_message(t("Waiting for the keyring"), false);
+                        let r = check.await;
+                        p.waits.set(false);
+                        r
+                    }
+                };
                 checking.set(false);
                 p.keys.set_sensitive(true);
                 p.pin.borrow_mut().clear();
@@ -784,17 +797,10 @@ pub fn pin_request(win: &Window, req: Request, done: impl Fn() + 'static) {
                             // Secrets go back to keyring-only encryption, then every lock key is forgotten.
                             // (Off the main thread: a keyring that doesn't answer is waited for.)
                             busy.set(true);
+                            #[cfg(feature = "testhooks")]
+                            servers::test_gap();
                             let off = rt::run(async move {
-                                tokio::task::spawn_blocking(move || {
-                                let off = servers::unseal_all().map(|()| lock::disable_since(at));
-                                if !matches!(off, Ok(true)) {
-                                    // Still on: sealed with the PIN again, as before. (While locked the next unlock does it.)
-                                    let _ = servers::reseal_all();
-                                }
-                                off
-                                })
-                                .await
-                                .unwrap_or(Ok(false))
+                                tokio::task::spawn_blocking(move || servers::without_lock(|| lock::disable_since(at))).await.unwrap_or(Ok(false))
                             })
                             .await;
                             busy.set(false);

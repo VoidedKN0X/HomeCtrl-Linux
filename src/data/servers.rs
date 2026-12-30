@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 
@@ -272,11 +272,31 @@ pub fn sign_out(id: &str) -> bool {
 
 // ---------------------------------------------------------------- sealing
 
+/// The app lock is being turned off: nothing may be sealed with it any more, as its key goes in a moment.
+static LEAVING: AtomicBool = AtomicBool::new(false);
+
+/// [LEAVING] for as long as this lives.
+struct Leaving;
+
+impl Leaving {
+    fn new() -> Leaving {
+        LEAVING.store(true, Ordering::SeqCst);
+        Leaving
+    }
+}
+
+impl Drop for Leaving {
+    fn drop(&mut self) {
+        LEAVING.store(false, Ordering::SeqCst);
+    }
+}
+
+/// (A change that came in between is seen by [swap]: every secret is written anew when the lock goes.)
 fn seal_for(s: &Server, plain: &str) -> anyhow::Result<String> {
     if plain.is_empty() {
         return Ok(String::new());
     }
-    if lock::enabled() && !s.background() {
+    if lock::enabled() && !LEAVING.load(Ordering::SeqCst) && !s.background() {
         return lock::seal(plain).ok_or_else(|| anyhow::Error::new(Locked));
     }
     keys::encrypt_secret(plain)
@@ -321,6 +341,10 @@ pub fn seal_tokens(s: &Server, t: &Tokens) -> anyhow::Result<String> {
 /// Saves a server with its sealed sign-in in one go. false: it isn't on disk (full), and the list is as it was.
 pub fn save_signed_in(s: &Server) -> bool {
     let saved = with(|l| {
+        // Sealed with the app lock, which went off meanwhile: nothing could open it any more. (Sign in again.)
+        if lock::is_sealed(&s.secret) && (LEAVING.load(Ordering::SeqCst) || !lock::enabled()) {
+            return false;
+        }
         let before = l.clone();
         match l.iter_mut().find(|x| x.id == s.id) {
             Some(x) => *x = s.clone(),
@@ -425,14 +449,43 @@ pub fn reseal_all() -> anyhow::Result<()> {
     first
 }
 
-/// Turning the app lock off: everything goes back to the keyring's key.
-pub fn unseal_all() -> anyhow::Result<()> {
+/// Turns the app lock off with `off` (true: it is off), after storing every secret without it. Whoever writes a secret
+/// meanwhile, on any thread, does it without the lock too. Still on: they are sealed again, as before.
+pub fn without_lock(off: impl FnOnce() -> bool) -> anyhow::Result<bool> {
+    let leaving = Leaving::new();
+    let off = unseal_all().map(|()| off());
+    drop(leaving);
+    if !matches!(off, Ok(true)) {
+        // (While locked the next unlock does it.)
+        let _ = reseal_all();
+    }
+    off
+}
+
+/// Everything goes back to the keyring's key.
+fn unseal_all() -> anyhow::Result<()> {
     for s in list() {
         seal_again(&s.id, |_, plain| keys::encrypt_secret(plain)).map_err(|e| if e.is::<Unreadable>() { anyhow::Error::new(UnreadableOf(format!("{}: {e}", s.title()))) } else { e })?;
     }
     // Looked at on disk: not written (disk full), the lock's key is still needed.
     anyhow::ensure!(!read().iter().any(|s| lock::is_sealed(&s.secret) || lock::is_sealed(&s.registration)), "still sealed");
     Ok(())
+}
+
+/// Test hook: CTRL_TEST_GAP=30 goes on renewing the sign-in for that many seconds from the PIN on that turns the lock off, and says
+/// each time whether it is sealed.
+#[cfg(feature = "testhooks")]
+pub fn test_gap() {
+    let Some(n) = std::env::var("CTRL_TEST_GAP").ok().and_then(|v| v.parse::<u32>().ok()) else { return };
+    std::thread::spawn(move || {
+        for i in 0..n * 2 {
+            let Some(s) = list().into_iter().find(Server::signed_in) else { return };
+            let sealed = lock::is_sealed(&s.secret);
+            let renewed = tokens(&s.id).and_then(|t| refreshed(&s.id, &s.secret, &t));
+            println!("TEST gap {i}: lock on {}, open {}, sign-in sealed {sealed}, renewed {}", lock::enabled(), lock::is_open(), matches!(renewed, Ok(Some(_))));
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+    });
 }
 
 /// Some server's secrets are sealed with the app lock.

@@ -13,6 +13,7 @@ pub mod shell;
 pub mod signin;
 #[cfg(feature = "testhooks")]
 pub mod soak;
+pub mod touchtext;
 pub mod util;
 // Shared with the other Ctrl apps.
 #[allow(dead_code)]
