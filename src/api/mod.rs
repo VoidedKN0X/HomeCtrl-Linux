@@ -223,7 +223,7 @@ pub fn http_client(pin: Option<String>, changes: bool) -> reqwest::Client {
             }
         }
     });
-    reqwest::Client::builder().use_preconfigured_tls(tls::client_config(pin)).user_agent(USER_AGENT).connect_timeout(Duration::from_secs(10)).read_timeout(Duration::from_secs(30)).redirect(policy).build().expect("http client")
+    reqwest::Client::builder().referer(false).use_preconfigured_tls(tls::client_config(pin)).user_agent(USER_AGENT).connect_timeout(Duration::from_secs(10)).read_timeout(Duration::from_secs(30)).redirect(policy).build().expect("http client")
 }
 
 pub async fn bytes_at_most(r: reqwest::Response, max: usize) -> Result<Vec<u8>, ApiError> {

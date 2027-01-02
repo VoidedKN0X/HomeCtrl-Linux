@@ -153,7 +153,7 @@ fn it_home_assistant() {
         let (cid, redirect, state) = (q["client_id"].clone(), q["redirect_uri"].clone(), q["state"].clone());
         let (b2, cid2) = (base.clone(), cid.clone());
         let back = block(async move {
-            let http = reqwest::Client::new();
+            let http = reqwest::Client::builder().referer(false).build().unwrap_or_default();
             let f: Value = http.post(b2.join("auth/login_flow").unwrap()).json(&json!({"client_id": cid2, "handler": ["homeassistant", null], "redirect_uri": redirect})).send().await.unwrap().json().await.unwrap();
             let id = f["flow_id"].as_str().unwrap().to_string();
             let r: Value = http.post(b2.join(&format!("auth/login_flow/{id}")).unwrap()).json(&json!({"username": user, "password": pass, "client_id": cid2})).send().await.unwrap().json().await.unwrap();
